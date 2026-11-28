@@ -139,10 +139,13 @@ struct HttpHost::Impl {
       body["stopping"] = true;
       WriteJson(response, 200, body, {});
       if (options.onShutdown) {
-        // 先回话再收尾：调用方要能拿到 200，而不是被自己的停机动作打断
-        std::thread([this] {
+        // 先回话再收尾：调用方要能拿到 200，而不是被自己的停机动作打断。
+        // 回调必须**先拷贝**再交给独立线程：request_exit 之后 app 会立刻 StopHost 销毁本对象，
+        // 线程若再去读 this->options 就是 use-after-free。
+        const std::function<void()> shutdown = options.onShutdown;
+        std::thread([shutdown] {
           std::this_thread::sleep_for(std::chrono::milliseconds(150));
-          if (options.onShutdown) options.onShutdown();
+          shutdown();
         }).detach();
       }
       return;

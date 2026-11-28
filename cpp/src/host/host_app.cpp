@@ -209,9 +209,14 @@ std::variant<HostHandle, std::string> StartHost(const HostStartOptions& options)
   // HttpHost 已经把 onShutdown 放到「响应之后 150ms」的独立线程，所以这里可以安全 join；
   // request_exit 允许从任意线程调用，app 用它 PostQuitMessage/PostThreadMessage(WM_QUIT)。
   const std::function<void()> requestExit = options.request_exit;
-  httpOptions.onShutdown = [runtimePtr = runtime.get(), requestExit] {
+  // 用 weak_ptr 而不是裸指针：/shutdown 的收尾线程可能比宿主对象活得久（app 收到 request_exit
+  // 后会立刻 StopHost 销毁 runtime）。锁不到就说明已经停过了，只补一次 request_exit 即可。
+  const std::weak_ptr<HostRuntime> runtimeWeak = runtime;
+  httpOptions.onShutdown = [runtimeWeak, requestExit] {
     // 优雅停机：只停监听，不销毁 store（处理线程可能仍在收尾）
-    if (runtimePtr->http) runtimePtr->http->Stop();
+    if (const std::shared_ptr<HostRuntime> runtimePtr = runtimeWeak.lock()) {
+      if (runtimePtr->http) runtimePtr->http->Stop();
+    }
     if (requestExit) requestExit();
   };
   // 端口与运行时长必须**在请求时**读取：StartHost 返回后局部变量都已失效，
