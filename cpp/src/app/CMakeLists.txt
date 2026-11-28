@@ -13,7 +13,8 @@ add_executable(dsh-pet-ng WIN32
     src/args.cpp
     src/single_instance.cpp
     src/pet_runtime.cpp
-    src/pet_animation.cpp)
+    src/pet_animation.cpp
+    src/ui_backend.cpp)
 
 if(NOT DSH_MODULE_TARGETS)
     message(FATAL_ERROR "DSH_MODULE_TARGETS 为空：app 没有可链接的模块库。")

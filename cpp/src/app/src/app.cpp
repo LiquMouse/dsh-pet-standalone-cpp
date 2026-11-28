@@ -15,6 +15,10 @@
 
 #include "dsh/app/data_migration.h"
 #include "dsh/app/pet_animation.h"
+#include "dsh/app/ui_backend.h"
+#include "dsh/ui/chat_window.h"
+#include "dsh/ui/settings_window.h"
+#include "dsh/ui/tray_icon.h"
 #include "dsh/app/pet_runtime.h"
 #include "dsh/app/single_instance.h"
 #include "dsh/system/crash_dump.h"
@@ -35,6 +39,30 @@ namespace {
 constexpr UINT kMessageWake = WM_APP + 0x11;
 // /shutdown 触发：跨线程投递到主循环线程，由消息泵退出。
 constexpr UINT kMessageExit = WM_APP + 0x12;
+
+// 托盘需要一个真实（非 message-only）的隐藏窗口：TrackPopupMenu 必须挂在可见桌面窗口上。
+using TrayMessageHandler = std::function<bool(UINT, WPARAM, LPARAM, LRESULT*)>;
+TrayMessageHandler g_tray_handler;
+
+LRESULT CALLBACK TrayOwnerProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam) {
+    if (g_tray_handler) {
+        LRESULT result = 0;
+        if (g_tray_handler(message, wparam, lparam, &result)) return result;
+    }
+    return ::DefWindowProcW(hwnd, message, wparam, lparam);
+}
+
+HWND CreateTrayOwnerWindow(HINSTANCE instance) {
+    constexpr wchar_t kClass[] = L"dsh.pet.ng.tray.owner";
+    WNDCLASSEXW wc{};
+    wc.cbSize = sizeof(wc);
+    wc.lpfnWndProc = TrayOwnerProc;
+    wc.hInstance = instance;
+    wc.lpszClassName = kClass;
+    ::RegisterClassExW(&wc);  // 已注册会失败，CreateWindowExW 仍可用
+    return ::CreateWindowExW(0, kClass, L"dsh-pet-ng tray", WS_OVERLAPPED, 0, 0, 0, 0, nullptr, nullptr,
+                             instance, nullptr);
+}
 
 // 包根：assets/config.jsonc 所在目录。打包版与 exe 同级，开发版在仓库根（向上最多 4 层）。
 std::filesystem::path FindPackageRoot() {
@@ -265,7 +293,6 @@ int Run(HINSTANCE instance, const AppOptions& options) {
     std::map<std::string, std::int64_t> anim_counters;
     std::string applied_work_state;
     bool has_applied_work_state = false;
-    std::int64_t last_state_poll_ms = 0;
 
     if (options.testPattern) {
         for (const std::string& id : pets.PetIds()) {
@@ -390,6 +417,89 @@ int Run(HINSTANCE instance, const AppOptions& options) {
             }
         };
     }
+#if DSH_HAVE_HOST
+    // 原生 UI：设置窗、聊天窗、托盘。三者共用主线程与消息泵。
+    HostSettingsBackend settings_backend;
+    HostChatBackend chat_backend;
+    HostTrayBackend tray_backend;
+    dsh::ui::SettingsWindow settings_window(&settings_backend);
+    std::unique_ptr<dsh::ui::ChatWindow> chat_window;
+    const bool settings_ready = settings_window.Create(instance);
+    if (!settings_ready) {
+        DSH_LOG_WARN("settings window unavailable");
+    } else {
+        DSH_LOG_INFO("settings backend: config {} bytes, meta {} bytes, models {} bytes",
+                     settings_backend.GetConfigJson().size(), settings_backend.GetMetaJson().size(),
+                     settings_backend.GetModelsJson().size());
+        if (options.openSettings) {
+            settings_window.Show();
+            ::SetForegroundWindow(settings_window.hwnd());
+        }
+    }
+    const std::vector<std::string> pet_ids = pets.PetIds();
+    const std::string active_pet = pet_ids.empty() ? std::string("main") : pet_ids.front();
+    chat_backend.SetReplySink([&chat_window](std::string_view pet_id, std::string_view text) {
+        if (chat_window && chat_window->pet_id() == pet_id) chat_window->AppendAssistant(text);
+    });
+    HWND tray_owner = CreateTrayOwnerWindow(instance);
+    dsh::ui::TrayCallbacks tray_callbacks;
+    tray_callbacks.onSettings = [&settings_window]() { settings_window.Show(); };
+    tray_callbacks.onChat = [&]() {
+        if (!chat_window) {
+            chat_window = std::make_unique<dsh::ui::ChatWindow>(&chat_backend, active_pet, active_pet);
+            if (chat_window->Create(instance)) {
+                chat_window->LoadHistory();
+            } else {
+                DSH_LOG_WARN("chat window create failed");
+                chat_window.reset();
+                return;
+            }
+        }
+        chat_window->Show();
+    };
+    tray_callbacks.onAnimation = [](std::string pet_id, std::string animation) {
+        std::string error;
+        if (!dsh::host::PlayAnimation(pet_id, animation, &error)) {
+            DSH_LOG_WARN("play animation '{}' for {} failed: {}", animation, pet_id, error);
+        }
+    };
+    tray_callbacks.onReload = [&]() {
+        std::string error;
+        if (pets.Reload(pet_options, &error)) {
+            DSH_LOG_INFO("windows reloaded from tray menu ({} pet(s))", pets.WindowCount());
+        } else {
+            DSH_LOG_WARN("reload from tray failed: {}", error);
+        }
+    };
+    const DWORD quit_thread_id = ::GetCurrentThreadId();
+    tray_callbacks.onQuit = [quit_thread_id]() {
+        ::PostThreadMessageW(quit_thread_id, kMessageExit, 0, 0);
+    };
+    if (options.openChat) {
+        // 兜住 C++ 异常：ui 模块的解析错误不该把整个进程 abort 掉（托盘路径同理）。
+        // 注意必须放在 std::move(tray_callbacks) 之前——移动后的 std::function 调用会抛
+        // std::bad_function_call（这里踩过一次）。
+        try {
+            tray_callbacks.onChat();
+        } catch (const std::exception& exception) {
+            DSH_LOG_ERROR("chat window failed: {}", exception.what());
+        } catch (...) {
+            DSH_LOG_ERROR("chat window failed: unknown exception");
+        }
+    }
+    dsh::ui::TrayIcon tray_icon(&tray_backend, std::move(tray_callbacks));
+    if (tray_owner != nullptr) {
+        g_tray_handler = [&tray_icon](UINT message, WPARAM wparam, LPARAM lparam, LRESULT* result) {
+            return tray_icon.HandleMessage(message, wparam, lparam, result);
+        };
+        if (!tray_icon.Install(tray_owner, instance)) {
+            DSH_LOG_WARN("tray icon install failed");
+        }
+    } else {
+        DSH_LOG_WARN("tray owner window create failed ({}), tray disabled", ::GetLastError());
+    }
+#endif
+
     DSH_LOG_INFO("entering message loop");
 
     // 消息泵 + 帧节拍：不用 SetTimer（NULL hwnd 的 WM_TIMER 在本进程实测收不到），
@@ -405,6 +515,7 @@ int Run(HINSTANCE instance, const AppOptions& options) {
         ::PostThreadMessageW(main_thread_id, kMessageWake, 0, 0);
     });
 
+    std::int64_t last_ui_poll_ms = 0;
     int exit_code = 0;
     bool running = true;
     while (running) {
@@ -420,25 +531,36 @@ int Run(HINSTANCE instance, const AppOptions& options) {
                 break;
             }
             if (message.message == kMessageWake) {
-                DSH_LOG_INFO("wake request handled (no settings window wired up yet)");
+                DSH_LOG_INFO("wake request: opening settings window");
+#if DSH_HAVE_HOST
+                if (settings_ready) settings_window.Show();
+#endif
                 continue;
             }
             ::TranslateMessage(&message);
             ::DispatchMessageW(&message);
         }
         if (!running) break;
-        if (poll_state) {
-            const std::int64_t now_ms = static_cast<std::int64_t>(::GetTickCount64());
-            if (now_ms - last_state_poll_ms >= 250) {
-                last_state_poll_ms = now_ms;
-                poll_state();
-            }
+        const std::int64_t now_ms = static_cast<std::int64_t>(::GetTickCount64());
+        if (now_ms - last_ui_poll_ms >= 250) {
+            last_ui_poll_ms = now_ms;
+            if (poll_state) poll_state();
+#if DSH_HAVE_HOST
+            chat_backend.PollReplies();
+#endif
         }
         pets.Tick();
         // 等下一拍（最多 8ms）：有输入或被唤醒立刻返回，空闲时也不烧 CPU。
         ::MsgWaitForMultipleObjectsEx(0, nullptr, 8, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
     }
 
+#if DSH_HAVE_HOST
+    tray_icon.Uninstall();
+    g_tray_handler = nullptr;
+    if (chat_window) chat_window->Close();
+    settings_window.Close();
+    if (tray_owner != nullptr) ::DestroyWindow(tray_owner);
+#endif
     instance_lock.StopWatching();
     // 退出清理按 LIFO：后注册先执行，保证宠物窗先释放、HTTP 服务后停。
     dsh::system::ShutdownHooks hooks;
