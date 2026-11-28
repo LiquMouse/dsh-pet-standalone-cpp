@@ -1,0 +1,79 @@
+{
+  "case": "balance",
+  "title": "POST /balance 手动刷新：返回 {ok}，余额落在 /state 且带 manual 标记",
+  "routePrefix": "/dsh-pet-ng-7340",
+  "source": "legacy-electron-1.0.2-standalone",
+  "steps": {
+    "post": {
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "body": {
+        "ok": true
+      }
+    },
+    "state": {
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "cacheControl": "no-cache, no-store",
+      "body": {
+        "sections": {
+          "balance": {
+            "counter": "<counter>",
+            "data": {
+              "ok": false,
+              "provider": "deepseek-official",
+              "reason": "credential-missing",
+              "message": "缺少凭证 DEEPSEEK_API_KEY",
+              "manual": true
+            }
+          },
+          "workStatus": {
+            "counter": "<counter>",
+            "data": {
+              "state": null,
+              "task": null,
+              "ts": "<ts>",
+              "sessionId": null,
+              "sessionName": null,
+              "kind": null
+            }
+          },
+          "notify": {
+            "counter": "<counter>",
+            "data": {
+              "type": "session/event",
+              "event": {
+                "type": "turn/end",
+                "data": {
+                  "reason": {
+                    "kind": "error",
+                    "error": {
+                      "message": "缺少 API Key：DEEPSEEK_API_KEY（设置页「本地服务」里填写）"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "pets": {
+          "main": {
+            "say": {
+              "counter": "<counter>",
+              "data": {
+                "text": "夹具巡检完毕"
+              }
+            },
+            "anim": {
+              "counter": "<counter>",
+              "data": {
+                "name": "鲸娘-东张西望"
+              }
+            }
+          }
+        },
+        "configVersion": "<configVersion>"
+      }
+    }
+  }
+}

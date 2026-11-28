@@ -1,0 +1,63 @@
+{
+  "case": "models",
+  "title": "GET /models 服务商与模型清单（无凭证时是静态目录）",
+  "routePrefix": "/dsh-pet-ng-7340",
+  "source": "legacy-electron-1.0.2-standalone",
+  "steps": {
+    "models": {
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "body": {
+        "providers": [
+          {
+            "id": "deepseek-official",
+            "name": "DeepSeek 官方",
+            "models": [
+              {
+                "id": "deepseek-flash",
+                "name": "deepseek-flash"
+              },
+              {
+                "id": "deepseek-v4-pro",
+                "name": "deepseek-v4-pro"
+              }
+            ]
+          },
+          {
+            "id": "ollama",
+            "name": "Ollama（本机）",
+            "models": []
+          },
+          {
+            "id": "openai",
+            "name": "OpenAI",
+            "models": []
+          },
+          {
+            "id": "dashscope",
+            "name": "阿里云百炼（通义千问）",
+            "models": [
+              {
+                "id": "qwen-plus",
+                "name": "qwen-plus"
+              },
+              {
+                "id": "qwen-max",
+                "name": "qwen-max"
+              },
+              {
+                "id": "qwen-long",
+                "name": "qwen-long"
+              }
+            ]
+          },
+          {
+            "id": "custom",
+            "name": "自定义（OpenAI 兼容）",
+            "models": []
+          }
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "case": "chat-get",
+  "title": "GET /chat?pet=main 最近记忆窗口（新数据目录为空）",
+  "routePrefix": "/dsh-pet-ng-7340",
+  "source": "legacy-electron-1.0.2-standalone",
+  "steps": {
+    "chat": {
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "body": {
+        "ok": true,
+        "messages": [],
+        "rounds": 5
+      }
+    }
+  }
+}

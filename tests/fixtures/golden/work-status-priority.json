@@ -1,0 +1,578 @@
+{
+  "case": "work-status-priority",
+  "title": "多会话聚合：waiting > error > compacting > subagent > working > thinking > result > success，同优先级取最新",
+  "routePrefix": "/dsh-pet-ng-7340",
+  "source": "legacy-electron-1.0.2-standalone",
+  "steps": {
+    "post:success": {
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "body": {
+        "ok": true,
+        "state": "success"
+      }
+    },
+    "post:thinking": {
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "body": {
+        "ok": true,
+        "state": "thinking"
+      }
+    },
+    "post:working": {
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "body": {
+        "ok": true,
+        "state": "working"
+      }
+    },
+    "post:result": {
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "body": {
+        "ok": true,
+        "state": "working"
+      }
+    },
+    "state:working-wins": {
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "cacheControl": "no-cache, no-store",
+      "body": {
+        "sections": {
+          "balance": {
+            "counter": "<counter>",
+            "data": {
+              "ok": false,
+              "provider": "deepseek-official",
+              "reason": "credential-missing",
+              "message": "缺少凭证 DEEPSEEK_API_KEY"
+            }
+          },
+          "workStatus": {
+            "counter": "<counter>",
+            "data": {
+              "state": "working",
+              "task": "c",
+              "ts": "<ts>",
+              "sessionId": "prio-working",
+              "sessionName": "干活",
+              "kind": "external"
+            }
+          },
+          "notify": {
+            "counter": "<counter>",
+            "data": null
+          }
+        },
+        "pets": {},
+        "configVersion": "<configVersion>"
+      }
+    },
+    "post:compacting": {
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "body": {
+        "ok": true,
+        "state": "compacting"
+      }
+    },
+    "state:compacting-wins": {
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "cacheControl": "no-cache, no-store",
+      "body": {
+        "sections": {
+          "balance": {
+            "counter": "<counter>",
+            "data": {
+              "ok": false,
+              "provider": "deepseek-official",
+              "reason": "credential-missing",
+              "message": "缺少凭证 DEEPSEEK_API_KEY"
+            }
+          },
+          "workStatus": {
+            "counter": "<counter>",
+            "data": {
+              "state": "compacting",
+              "task": "e",
+              "ts": "<ts>",
+              "sessionId": "prio-compacting",
+              "sessionName": "压缩",
+              "kind": "external"
+            }
+          },
+          "notify": {
+            "counter": "<counter>",
+            "data": null
+          }
+        },
+        "pets": {},
+        "configVersion": "<configVersion>"
+      }
+    },
+    "post:subagent": {
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "body": {
+        "ok": true,
+        "state": "compacting"
+      }
+    },
+    "state:subagent-loses": {
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "cacheControl": "no-cache, no-store",
+      "body": {
+        "sections": {
+          "balance": {
+            "counter": "<counter>",
+            "data": {
+              "ok": false,
+              "provider": "deepseek-official",
+              "reason": "credential-missing",
+              "message": "缺少凭证 DEEPSEEK_API_KEY"
+            }
+          },
+          "workStatus": {
+            "counter": "<counter>",
+            "data": {
+              "state": "compacting",
+              "task": "e",
+              "ts": "<ts>",
+              "sessionId": "prio-compacting",
+              "sessionName": "压缩",
+              "kind": "external"
+            }
+          },
+          "notify": {
+            "counter": "<counter>",
+            "data": null
+          }
+        },
+        "pets": {},
+        "configVersion": "<configVersion>"
+      }
+    },
+    "post:error": {
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "body": {
+        "ok": true,
+        "state": "error"
+      }
+    },
+    "state:error-wins": {
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "cacheControl": "no-cache, no-store",
+      "body": {
+        "sections": {
+          "balance": {
+            "counter": "<counter>",
+            "data": {
+              "ok": false,
+              "provider": "deepseek-official",
+              "reason": "credential-missing",
+              "message": "缺少凭证 DEEPSEEK_API_KEY"
+            }
+          },
+          "workStatus": {
+            "counter": "<counter>",
+            "data": {
+              "state": "error",
+              "task": "g",
+              "ts": "<ts>",
+              "sessionId": "prio-error",
+              "sessionName": "出错",
+              "kind": "external"
+            }
+          },
+          "notify": {
+            "counter": "<counter>",
+            "data": null
+          }
+        },
+        "pets": {},
+        "configVersion": "<configVersion>"
+      }
+    },
+    "state:after-error-clear": {
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "cacheControl": "no-cache, no-store",
+      "body": {
+        "sections": {
+          "balance": {
+            "counter": "<counter>",
+            "data": {
+              "ok": false,
+              "provider": "deepseek-official",
+              "reason": "credential-missing",
+              "message": "缺少凭证 DEEPSEEK_API_KEY"
+            }
+          },
+          "workStatus": {
+            "counter": "<counter>",
+            "data": {
+              "state": "compacting",
+              "task": "e",
+              "ts": "<ts>",
+              "sessionId": "prio-compacting",
+              "sessionName": "压缩",
+              "kind": "external"
+            }
+          },
+          "notify": {
+            "counter": "<counter>",
+            "data": null
+          }
+        },
+        "pets": {},
+        "configVersion": "<configVersion>"
+      }
+    },
+    "post:waiting": {
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "body": {
+        "ok": true,
+        "state": "waiting"
+      }
+    },
+    "state:waiting-wins": {
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "cacheControl": "no-cache, no-store",
+      "body": {
+        "sections": {
+          "balance": {
+            "counter": "<counter>",
+            "data": {
+              "ok": false,
+              "provider": "deepseek-official",
+              "reason": "credential-missing",
+              "message": "缺少凭证 DEEPSEEK_API_KEY"
+            }
+          },
+          "workStatus": {
+            "counter": "<counter>",
+            "data": {
+              "state": "waiting",
+              "task": "h",
+              "ts": "<ts>",
+              "sessionId": "prio-waiting",
+              "sessionName": "等待",
+              "kind": "external"
+            }
+          },
+          "notify": {
+            "counter": "<counter>",
+            "data": null
+          }
+        },
+        "pets": {},
+        "configVersion": "<configVersion>"
+      }
+    },
+    "state:after-waiting-clear": {
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "cacheControl": "no-cache, no-store",
+      "body": {
+        "sections": {
+          "balance": {
+            "counter": "<counter>",
+            "data": {
+              "ok": false,
+              "provider": "deepseek-official",
+              "reason": "credential-missing",
+              "message": "缺少凭证 DEEPSEEK_API_KEY"
+            }
+          },
+          "workStatus": {
+            "counter": "<counter>",
+            "data": {
+              "state": "compacting",
+              "task": "e",
+              "ts": "<ts>",
+              "sessionId": "prio-compacting",
+              "sessionName": "压缩",
+              "kind": "external"
+            }
+          },
+          "notify": {
+            "counter": "<counter>",
+            "data": null
+          }
+        },
+        "pets": {},
+        "configVersion": "<configVersion>"
+      }
+    },
+    "state:after-compacting-clear": {
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "cacheControl": "no-cache, no-store",
+      "body": {
+        "sections": {
+          "balance": {
+            "counter": "<counter>",
+            "data": {
+              "ok": false,
+              "provider": "deepseek-official",
+              "reason": "credential-missing",
+              "message": "缺少凭证 DEEPSEEK_API_KEY"
+            }
+          },
+          "workStatus": {
+            "counter": "<counter>",
+            "data": {
+              "state": "subagent",
+              "task": "f",
+              "ts": "<ts>",
+              "sessionId": "prio-subagent",
+              "sessionName": "分身",
+              "kind": "external"
+            }
+          },
+          "notify": {
+            "counter": "<counter>",
+            "data": null
+          }
+        },
+        "pets": {},
+        "configVersion": "<configVersion>"
+      }
+    },
+    "state:after-subagent-clear": {
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "cacheControl": "no-cache, no-store",
+      "body": {
+        "sections": {
+          "balance": {
+            "counter": "<counter>",
+            "data": {
+              "ok": false,
+              "provider": "deepseek-official",
+              "reason": "credential-missing",
+              "message": "缺少凭证 DEEPSEEK_API_KEY"
+            }
+          },
+          "workStatus": {
+            "counter": "<counter>",
+            "data": {
+              "state": "working",
+              "task": "c",
+              "ts": "<ts>",
+              "sessionId": "prio-working",
+              "sessionName": "干活",
+              "kind": "external"
+            }
+          },
+          "notify": {
+            "counter": "<counter>",
+            "data": null
+          }
+        },
+        "pets": {},
+        "configVersion": "<configVersion>"
+      }
+    },
+    "state:after-working-clear": {
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "cacheControl": "no-cache, no-store",
+      "body": {
+        "sections": {
+          "balance": {
+            "counter": "<counter>",
+            "data": {
+              "ok": false,
+              "provider": "deepseek-official",
+              "reason": "credential-missing",
+              "message": "缺少凭证 DEEPSEEK_API_KEY"
+            }
+          },
+          "workStatus": {
+            "counter": "<counter>",
+            "data": {
+              "state": "thinking",
+              "task": "b",
+              "ts": "<ts>",
+              "sessionId": "prio-thinking",
+              "sessionName": "思考",
+              "kind": "external"
+            }
+          },
+          "notify": {
+            "counter": "<counter>",
+            "data": null
+          }
+        },
+        "pets": {},
+        "configVersion": "<configVersion>"
+      }
+    },
+    "state:after-thinking-clear": {
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "cacheControl": "no-cache, no-store",
+      "body": {
+        "sections": {
+          "balance": {
+            "counter": "<counter>",
+            "data": {
+              "ok": false,
+              "provider": "deepseek-official",
+              "reason": "credential-missing",
+              "message": "缺少凭证 DEEPSEEK_API_KEY"
+            }
+          },
+          "workStatus": {
+            "counter": "<counter>",
+            "data": {
+              "state": "result",
+              "task": "d",
+              "ts": "<ts>",
+              "sessionId": "prio-result",
+              "sessionName": "收尾",
+              "kind": "external"
+            }
+          },
+          "notify": {
+            "counter": "<counter>",
+            "data": null
+          }
+        },
+        "pets": {},
+        "configVersion": "<configVersion>"
+      }
+    },
+    "state:idle": {
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "cacheControl": "no-cache, no-store",
+      "body": {
+        "sections": {
+          "balance": {
+            "counter": "<counter>",
+            "data": {
+              "ok": false,
+              "provider": "deepseek-official",
+              "reason": "credential-missing",
+              "message": "缺少凭证 DEEPSEEK_API_KEY"
+            }
+          },
+          "workStatus": {
+            "counter": "<counter>",
+            "data": {
+              "state": null,
+              "task": null,
+              "ts": "<ts>",
+              "sessionId": null,
+              "sessionName": null,
+              "kind": null
+            }
+          },
+          "notify": {
+            "counter": "<counter>",
+            "data": null
+          }
+        },
+        "pets": {},
+        "configVersion": "<configVersion>"
+      }
+    },
+    "post:work-a": {
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "body": {
+        "ok": true,
+        "state": "working"
+      }
+    },
+    "post:work-b": {
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "body": {
+        "ok": true,
+        "state": "working"
+      }
+    },
+    "state:newest-wins": {
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "cacheControl": "no-cache, no-store",
+      "body": {
+        "sections": {
+          "balance": {
+            "counter": "<counter>",
+            "data": {
+              "ok": false,
+              "provider": "deepseek-official",
+              "reason": "credential-missing",
+              "message": "缺少凭证 DEEPSEEK_API_KEY"
+            }
+          },
+          "workStatus": {
+            "counter": "<counter>",
+            "data": {
+              "state": "working",
+              "task": "B 在干活",
+              "ts": "<ts>",
+              "sessionId": "prio-work-b",
+              "sessionName": "B",
+              "kind": "external"
+            }
+          },
+          "notify": {
+            "counter": "<counter>",
+            "data": null
+          }
+        },
+        "pets": {},
+        "configVersion": "<configVersion>"
+      }
+    },
+    "state:after-newest-clear": {
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "cacheControl": "no-cache, no-store",
+      "body": {
+        "sections": {
+          "balance": {
+            "counter": "<counter>",
+            "data": {
+              "ok": false,
+              "provider": "deepseek-official",
+              "reason": "credential-missing",
+              "message": "缺少凭证 DEEPSEEK_API_KEY"
+            }
+          },
+          "workStatus": {
+            "counter": "<counter>",
+            "data": {
+              "state": "working",
+              "task": "A 在干活",
+              "ts": "<ts>",
+              "sessionId": "prio-work-a",
+              "sessionName": "A",
+              "kind": "external"
+            }
+          },
+          "notify": {
+            "counter": "<counter>",
+            "data": null
+          }
+        },
+        "pets": {},
+        "configVersion": "<configVersion>"
+      }
+    }
+  }
+}

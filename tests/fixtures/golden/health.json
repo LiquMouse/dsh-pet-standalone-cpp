@@ -1,0 +1,18 @@
+{
+  "case": "health",
+  "title": "GET /health 运维探活：字段形状固定（值归一化）",
+  "routePrefix": "/dsh-pet-ng-7340",
+  "source": "legacy-electron-1.0.2-standalone",
+  "steps": {
+    "health": {
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "body": {
+        "name": "dsh-petNG",
+        "version": "<version>",
+        "port": "<port>",
+        "uptimeSec": "<uptimeSec>"
+      }
+    }
+  }
+}

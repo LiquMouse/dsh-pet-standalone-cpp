@@ -1,0 +1,17 @@
+{
+  "case": "pic",
+  "title": "GET /pic/<file> 通知图标",
+  "routePrefix": "/dsh-pet-ng-7340",
+  "source": "legacy-electron-1.0.2-standalone",
+  "steps": {
+    "pic": {
+      "status": 200,
+      "contentType": "image/png",
+      "cacheControl": "public, max-age=3600",
+      "body": {
+        "size": 43283,
+        "sha256": "72a00d121871a0531cf55ce05639f49ef5d08c979be444bd32d1c1519c2d3b13"
+      }
+    }
+  }
+}

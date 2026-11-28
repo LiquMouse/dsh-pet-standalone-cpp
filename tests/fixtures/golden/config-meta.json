@@ -1,0 +1,18 @@
+{
+  "case": "config-meta",
+  "title": "GET /config/meta 路径：数据目录与包内默认配置（盘符归一化）",
+  "routePrefix": "/dsh-pet-ng-7340",
+  "source": "legacy-electron-1.0.2-standalone",
+  "steps": {
+    "meta": {
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "body": {
+        "user": "<dsh-home>/dsh-pet-ng/main-config.jsonc",
+        "default": "<package-root>/assets/config.jsonc",
+        "animations": "<dsh-home>/dsh-pet-ng/main-animation",
+        "memes": "<dsh-home>/dsh-pet-ng/memes"
+      }
+    }
+  }
+}

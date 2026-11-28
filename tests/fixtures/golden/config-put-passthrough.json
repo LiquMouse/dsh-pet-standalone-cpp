@@ -1,0 +1,41 @@
+{
+  "case": "config-put-passthrough",
+  "title": "PUT /config 透传保留：非白名单字段以磁盘既有值为准（请求体同名值被忽略）",
+  "routePrefix": "/dsh-pet-ng-7340",
+  "source": "legacy-electron-1.0.2-standalone",
+  "steps": {
+    "put": {
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "body": {
+        "main.whisperPrompt": "夹具人设（勿改）",
+        "main.physics": {
+          "gravity": 1800,
+          "restitution": 0.5,
+          "groundFriction": 0.8,
+          "ceilingBounce": true,
+          "throwPower": 1.5,
+          "petCollision": false
+        },
+        "main.chatMemoryRounds": 5,
+        "main.pets": [
+          {
+            "id": "main",
+            "name": "像素鲸娘",
+            "size": 462,
+            "balanceEnabled": true,
+            "whisperEnabled": true,
+            "workStatusEnabled": true,
+            "fixedEnabled": false,
+            "display": "both",
+            "position": {
+              "corner": "top-right",
+              "marginX": 24,
+              "marginY": 100
+            }
+          }
+        ]
+      }
+    }
+  }
+}

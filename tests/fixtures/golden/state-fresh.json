@@ -1,0 +1,64 @@
+{
+  "case": "state-fresh",
+  "title": "GET /state 新起服务：sections 形状、余额 credential-missing、轮询零副作用",
+  "routePrefix": "/dsh-pet-ng-7340",
+  "source": "legacy-electron-1.0.2-standalone",
+  "steps": {
+    "state": {
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "cacheControl": "no-cache, no-store",
+      "body": {
+        "sections": {
+          "balance": {
+            "counter": "<counter>",
+            "data": {
+              "ok": false,
+              "provider": "deepseek-official",
+              "reason": "credential-missing",
+              "message": "缺少凭证 DEEPSEEK_API_KEY"
+            }
+          },
+          "workStatus": {
+            "counter": "<counter>",
+            "data": null
+          },
+          "notify": {
+            "counter": "<counter>",
+            "data": null
+          }
+        },
+        "pets": {},
+        "configVersion": "<configVersion>"
+      }
+    },
+    "state-again": {
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "cacheControl": "no-cache, no-store",
+      "body": {
+        "sections": {
+          "balance": {
+            "counter": "<counter>",
+            "data": {
+              "ok": false,
+              "provider": "deepseek-official",
+              "reason": "credential-missing",
+              "message": "缺少凭证 DEEPSEEK_API_KEY"
+            }
+          },
+          "workStatus": {
+            "counter": "<counter>",
+            "data": null
+          },
+          "notify": {
+            "counter": "<counter>",
+            "data": null
+          }
+        },
+        "pets": {},
+        "configVersion": "<configVersion>"
+      }
+    }
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "case": "thumb-main",
+  "title": "GET /thumb/main/<file> 主素材链返回包内 webm",
+  "routePrefix": "/dsh-pet-ng-7340",
+  "source": "legacy-electron-1.0.2-standalone",
+  "steps": {
+    "webm": {
+      "status": 200,
+      "contentType": "video/webm",
+      "cacheControl": "public, max-age=3600",
+      "body": {
+        "size": 28461,
+        "sha256": "68e36f702cf03d1e89da2ca4e0aad6646c785ec0cc3bb3b63dd244b64a17d00b"
+      }
+    }
+  }
+}

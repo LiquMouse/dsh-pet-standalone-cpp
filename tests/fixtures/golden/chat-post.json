@@ -1,0 +1,98 @@
+{
+  "case": "chat-post",
+  "title": "POST /chat 对话：空消息/无凭证的失败口径，失败不写记忆、通知帧形状",
+  "routePrefix": "/dsh-pet-ng-7340",
+  "source": "legacy-electron-1.0.2-standalone",
+  "steps": {
+    "empty": {
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "body": {
+        "ok": false,
+        "reason": "bad-request",
+        "message": "消息为空"
+      }
+    },
+    "no-key": {
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "body": {
+        "ok": false,
+        "reason": "generate-error",
+        "message": "缺少 API Key：DEEPSEEK_API_KEY（设置页「本地服务」里填写）"
+      }
+    },
+    "state": {
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "cacheControl": "no-cache, no-store",
+      "body": {
+        "sections": {
+          "balance": {
+            "counter": "<counter>",
+            "data": {
+              "ok": false,
+              "provider": "deepseek-official",
+              "reason": "credential-missing",
+              "message": "缺少凭证 DEEPSEEK_API_KEY"
+            }
+          },
+          "workStatus": {
+            "counter": "<counter>",
+            "data": {
+              "state": "error",
+              "task": null,
+              "ts": "<ts>",
+              "sessionId": "dsh-pet-ng-local",
+              "sessionName": "dsh-pet-",
+              "kind": null
+            }
+          },
+          "notify": {
+            "counter": "<counter>",
+            "data": {
+              "type": "session/event",
+              "event": {
+                "type": "turn/end",
+                "data": {
+                  "reason": {
+                    "kind": "error",
+                    "error": {
+                      "message": "缺少 API Key：DEEPSEEK_API_KEY（设置页「本地服务」里填写）"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "pets": {
+          "main": {
+            "say": {
+              "counter": "<counter>",
+              "data": {
+                "text": "夹具巡检完毕"
+              }
+            },
+            "anim": {
+              "counter": "<counter>",
+              "data": {
+                "name": "鲸娘-东张西望"
+              }
+            }
+          }
+        },
+        "configVersion": "<configVersion>"
+      }
+    },
+    "memory": {
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "body": {
+        "ok": true,
+        "messages": [],
+        "rounds": 5
+      }
+    }
+  }
+}

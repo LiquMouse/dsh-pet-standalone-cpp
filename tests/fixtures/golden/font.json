@@ -1,0 +1,17 @@
+{
+  "case": "font",
+  "title": "GET /font/<file> 包内字体",
+  "routePrefix": "/dsh-pet-ng-7340",
+  "source": "legacy-electron-1.0.2-standalone",
+  "steps": {
+    "font": {
+      "status": 200,
+      "contentType": "font/ttf",
+      "cacheControl": "public, max-age=3600",
+      "body": {
+        "size": 4083908,
+        "sha256": "5f5099a065b5eb3ba55e9bd293af7707fdbd7858bf99d9381b7c6319445c2e62"
+      }
+    }
+  }
+}

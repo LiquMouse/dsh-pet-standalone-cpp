@@ -1,0 +1,15 @@
+{
+  "case": "reload",
+  "title": "POST /reload 重载桌面（响应不等桌面重建，立刻返回 reloading）",
+  "routePrefix": "/dsh-pet-ng-7340",
+  "source": "legacy-electron-1.0.2-standalone",
+  "steps": {
+    "post": {
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "body": {
+        "reloading": true
+      }
+    }
+  }
+}

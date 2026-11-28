@@ -1,0 +1,94 @@
+{
+  "case": "work-status-legacy",
+  "title": "旧客户端兼容：不传 sessionId 落到 dsh-pet-ng-external，state=null 只清它",
+  "routePrefix": "/dsh-pet-ng-7340",
+  "source": "legacy-electron-1.0.2-standalone",
+  "steps": {
+    "post:legacy": {
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "body": {
+        "ok": true,
+        "state": "working"
+      }
+    },
+    "state:shown": {
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "cacheControl": "no-cache, no-store",
+      "body": {
+        "sections": {
+          "balance": {
+            "counter": "<counter>",
+            "data": {
+              "ok": false,
+              "provider": "deepseek-official",
+              "reason": "credential-missing",
+              "message": "缺少凭证 DEEPSEEK_API_KEY"
+            }
+          },
+          "workStatus": {
+            "counter": "<counter>",
+            "data": {
+              "state": "working",
+              "task": "旧客户端",
+              "ts": "<ts>",
+              "sessionId": "dsh-pet-ng-external",
+              "sessionName": "dsh-pet-",
+              "kind": "external"
+            }
+          },
+          "notify": {
+            "counter": "<counter>",
+            "data": null
+          }
+        },
+        "pets": {},
+        "configVersion": "<configVersion>"
+      }
+    },
+    "post:legacy-clear": {
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "body": {
+        "ok": true,
+        "state": null
+      }
+    },
+    "state:cleared": {
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "cacheControl": "no-cache, no-store",
+      "body": {
+        "sections": {
+          "balance": {
+            "counter": "<counter>",
+            "data": {
+              "ok": false,
+              "provider": "deepseek-official",
+              "reason": "credential-missing",
+              "message": "缺少凭证 DEEPSEEK_API_KEY"
+            }
+          },
+          "workStatus": {
+            "counter": "<counter>",
+            "data": {
+              "state": null,
+              "task": null,
+              "ts": "<ts>",
+              "sessionId": null,
+              "sessionName": null,
+              "kind": null
+            }
+          },
+          "notify": {
+            "counter": "<counter>",
+            "data": null
+          }
+        },
+        "pets": {},
+        "configVersion": "<configVersion>"
+      }
+    }
+  }
+}

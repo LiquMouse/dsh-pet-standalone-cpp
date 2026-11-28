@@ -1,0 +1,68 @@
+{
+  "case": "traversal",
+  "title": "素材路由防穿越：点点点 / 百分号编码 / 非法素材根 / 非法扩展名",
+  "routePrefix": "/dsh-pet-ng-7340",
+  "source": "legacy-electron-1.0.2-standalone",
+  "steps": {
+    "dots-webm": {
+      "status": 404,
+      "contentType": "text/plain; charset=utf-8",
+      "body": "dsh-petNG: asset not found"
+    },
+    "dots-fwd": {
+      "status": 404,
+      "contentType": "text/plain; charset=utf-8",
+      "body": "dsh-petNG: asset not found"
+    },
+    "bad-pet-id": {
+      "status": 400,
+      "contentType": "text/plain; charset=utf-8",
+      "body": "dsh-petNG: invalid pet id"
+    },
+    "font-dots": {
+      "status": 404,
+      "contentType": "text/plain; charset=utf-8",
+      "body": "dsh-petNG: font not found"
+    },
+    "pic-dots": {
+      "status": 404,
+      "contentType": "text/plain; charset=utf-8",
+      "body": "dsh-petNG: pic not found"
+    },
+    "meme-bad-root": {
+      "status": 400,
+      "contentType": "text/plain; charset=utf-8",
+      "body": "dsh-petNG: invalid asset root"
+    },
+    "bad-ext": {
+      "status": 400,
+      "contentType": "text/plain; charset=utf-8",
+      "body": "dsh-petNG: unsupported animation format (expected .webm or .mov)"
+    },
+    "missing-webm": {
+      "status": 404,
+      "contentType": "text/plain; charset=utf-8",
+      "body": "dsh-petNG: asset not found"
+    },
+    "missing-pet-file": {
+      "status": 400,
+      "contentType": "text/plain; charset=utf-8",
+      "body": "dsh-petNG: expected /dsh-pet-ng-7340/thumb/<petId>/<file>"
+    },
+    "missing-font": {
+      "status": 404,
+      "contentType": "text/plain; charset=utf-8",
+      "body": "dsh-petNG: font not found"
+    },
+    "missing-meme": {
+      "status": 404,
+      "contentType": "text/plain; charset=utf-8",
+      "body": "dsh-petNG: pic not found"
+    },
+    "prefix-root": {
+      "status": 400,
+      "contentType": "text/plain; charset=utf-8",
+      "body": "dsh-petNG: expected /dsh-pet-ng-7340/thumb/<petId>/<file>"
+    }
+  }
+}

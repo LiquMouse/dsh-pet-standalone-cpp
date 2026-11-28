@@ -1,0 +1,66 @@
+{
+  "case": "whisper",
+  "title": "POST /whisper 无凭证时静默失败：不改写已有气泡",
+  "routePrefix": "/dsh-pet-ng-7340",
+  "source": "legacy-electron-1.0.2-standalone",
+  "steps": {
+    "post": {
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "body": {
+        "ok": false,
+        "reason": "generate-error"
+      }
+    },
+    "state": {
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "cacheControl": "no-cache, no-store",
+      "body": {
+        "sections": {
+          "balance": {
+            "counter": "<counter>",
+            "data": {
+              "ok": false,
+              "provider": "deepseek-official",
+              "reason": "credential-missing",
+              "message": "缺少凭证 DEEPSEEK_API_KEY"
+            }
+          },
+          "workStatus": {
+            "counter": "<counter>",
+            "data": {
+              "state": null,
+              "task": null,
+              "ts": "<ts>",
+              "sessionId": null,
+              "sessionName": null,
+              "kind": null
+            }
+          },
+          "notify": {
+            "counter": "<counter>",
+            "data": null
+          }
+        },
+        "pets": {
+          "main": {
+            "say": {
+              "counter": "<counter>",
+              "data": {
+                "text": "夹具巡检完毕"
+              }
+            },
+            "anim": {
+              "counter": "<counter>",
+              "data": {
+                "name": "鲸娘-东张西望"
+              }
+            }
+          }
+        },
+        "configVersion": "<configVersion>"
+      }
+    }
+  }
+}

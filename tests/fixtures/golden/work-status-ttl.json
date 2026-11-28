@@ -1,0 +1,94 @@
+{
+  "case": "work-status-ttl",
+  "title": "TTL 按会话独立计时：到期只清掉对应会话，其他会话接管展示",
+  "routePrefix": "/dsh-pet-ng-7340",
+  "source": "legacy-electron-1.0.2-standalone",
+  "steps": {
+    "post:short": {
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "body": {
+        "ok": true,
+        "state": "waiting"
+      }
+    },
+    "post:long": {
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "body": {
+        "ok": true,
+        "state": "waiting"
+      }
+    },
+    "state:before": {
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "cacheControl": "no-cache, no-store",
+      "body": {
+        "sections": {
+          "balance": {
+            "counter": "<counter>",
+            "data": {
+              "ok": false,
+              "provider": "deepseek-official",
+              "reason": "credential-missing",
+              "message": "缺少凭证 DEEPSEEK_API_KEY"
+            }
+          },
+          "workStatus": {
+            "counter": "<counter>",
+            "data": {
+              "state": "waiting",
+              "task": "短 TTL",
+              "ts": "<ts>",
+              "sessionId": "ttl-short",
+              "sessionName": "短",
+              "kind": "external"
+            }
+          },
+          "notify": {
+            "counter": "<counter>",
+            "data": null
+          }
+        },
+        "pets": {},
+        "configVersion": "<configVersion>"
+      }
+    },
+    "state:after": {
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "cacheControl": "no-cache, no-store",
+      "body": {
+        "sections": {
+          "balance": {
+            "counter": "<counter>",
+            "data": {
+              "ok": false,
+              "provider": "deepseek-official",
+              "reason": "credential-missing",
+              "message": "缺少凭证 DEEPSEEK_API_KEY"
+            }
+          },
+          "workStatus": {
+            "counter": "<counter>",
+            "data": {
+              "state": "working",
+              "task": "长 TTL",
+              "ts": "<ts>",
+              "sessionId": "ttl-long",
+              "sessionName": "长",
+              "kind": "external"
+            }
+          },
+          "notify": {
+            "counter": "<counter>",
+            "data": null
+          }
+        },
+        "pets": {},
+        "configVersion": "<configVersion>"
+      }
+    }
+  }
+}

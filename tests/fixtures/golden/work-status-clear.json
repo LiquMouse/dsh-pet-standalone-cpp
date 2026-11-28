@@ -1,0 +1,145 @@
+{
+  "case": "work-status-clear",
+  "title": "state=null 只清指定会话：另一个会话的档位与文案必须原样保留",
+  "routePrefix": "/dsh-pet-ng-7340",
+  "source": "legacy-electron-1.0.2-standalone",
+  "steps": {
+    "post:a": {
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "body": {
+        "ok": true,
+        "state": "waiting"
+      }
+    },
+    "post:b": {
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "body": {
+        "ok": true,
+        "state": "waiting"
+      }
+    },
+    "state:both": {
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "cacheControl": "no-cache, no-store",
+      "body": {
+        "sections": {
+          "balance": {
+            "counter": "<counter>",
+            "data": {
+              "ok": false,
+              "provider": "deepseek-official",
+              "reason": "credential-missing",
+              "message": "缺少凭证 DEEPSEEK_API_KEY"
+            }
+          },
+          "workStatus": {
+            "counter": "<counter>",
+            "data": {
+              "state": "waiting",
+              "task": "甲在等确认",
+              "ts": "<ts>",
+              "sessionId": "clear-a",
+              "sessionName": "甲",
+              "kind": "external"
+            }
+          },
+          "notify": {
+            "counter": "<counter>",
+            "data": null
+          }
+        },
+        "pets": {},
+        "configVersion": "<configVersion>"
+      }
+    },
+    "post:clear-b": {
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "body": {
+        "ok": true,
+        "state": "waiting"
+      }
+    },
+    "state:after-b": {
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "cacheControl": "no-cache, no-store",
+      "body": {
+        "sections": {
+          "balance": {
+            "counter": "<counter>",
+            "data": {
+              "ok": false,
+              "provider": "deepseek-official",
+              "reason": "credential-missing",
+              "message": "缺少凭证 DEEPSEEK_API_KEY"
+            }
+          },
+          "workStatus": {
+            "counter": "<counter>",
+            "data": {
+              "state": "waiting",
+              "task": "甲在等确认",
+              "ts": "<ts>",
+              "sessionId": "clear-a",
+              "sessionName": "甲",
+              "kind": "external"
+            }
+          },
+          "notify": {
+            "counter": "<counter>",
+            "data": null
+          }
+        },
+        "pets": {},
+        "configVersion": "<configVersion>"
+      }
+    },
+    "post:clear-a": {
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "body": {
+        "ok": true,
+        "state": null
+      }
+    },
+    "state:after-a": {
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "cacheControl": "no-cache, no-store",
+      "body": {
+        "sections": {
+          "balance": {
+            "counter": "<counter>",
+            "data": {
+              "ok": false,
+              "provider": "deepseek-official",
+              "reason": "credential-missing",
+              "message": "缺少凭证 DEEPSEEK_API_KEY"
+            }
+          },
+          "workStatus": {
+            "counter": "<counter>",
+            "data": {
+              "state": null,
+              "task": null,
+              "ts": "<ts>",
+              "sessionId": null,
+              "sessionName": null,
+              "kind": null
+            }
+          },
+          "notify": {
+            "counter": "<counter>",
+            "data": null
+          }
+        },
+        "pets": {},
+        "configVersion": "<configVersion>"
+      }
+    }
+  }
+}

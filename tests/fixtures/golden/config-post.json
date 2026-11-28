@@ -1,0 +1,59 @@
+{
+  "case": "config-post",
+  "title": "POST /config 同步内置默认：用户层整份写成包内 config.jsonc 原文",
+  "routePrefix": "/dsh-pet-ng-7340",
+  "source": "legacy-electron-1.0.2-standalone",
+  "steps": {
+    "sync": {
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "body": {
+        "main.pets": [
+          {
+            "id": "main",
+            "name": "像素鲸娘",
+            "size": 462,
+            "balanceEnabled": true,
+            "whisperEnabled": true,
+            "workStatusEnabled": true,
+            "fixedEnabled": false,
+            "display": "both",
+            "position": {
+              "corner": "top-right",
+              "marginX": 24,
+              "marginY": 100
+            }
+          }
+        ],
+        "main.whisperPrompt": "你是主人桌面上的像素鲸娘，会时不时碎碎念一句。说话要自然随意、短短一句（20字以内），软萌安静带点小俏皮，说人话不啰嗦，不要解释你自己，不要提你是AI。",
+        "main.chatMemoryRounds": 5
+      }
+    },
+    "get": {
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "cacheControl": "no-cache, no-store",
+      "body": {
+        "main.pets": [
+          {
+            "id": "main",
+            "name": "像素鲸娘",
+            "size": 462,
+            "balanceEnabled": true,
+            "whisperEnabled": true,
+            "workStatusEnabled": true,
+            "fixedEnabled": false,
+            "display": "both",
+            "position": {
+              "corner": "top-right",
+              "marginX": 24,
+              "marginY": 100
+            }
+          }
+        ],
+        "main.whisperPrompt": "你是主人桌面上的像素鲸娘，会时不时碎碎念一句。说话要自然随意、短短一句（20字以内），软萌安静带点小俏皮，说人话不啰嗦，不要解释你自己，不要提你是AI。",
+        "main.chatMemoryRounds": 5
+      }
+    }
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "case": "pic-memes",
+  "title": "GET /pic/memes/<素材根>/<名>.png 与旧扁平形式等价",
+  "routePrefix": "/dsh-pet-ng-7340",
+  "source": "legacy-electron-1.0.2-standalone",
+  "steps": {
+    "scoped": {
+      "status": 200,
+      "contentType": "image/png",
+      "cacheControl": "public, max-age=3600",
+      "body": {
+        "size": 127882,
+        "sha256": "9e6f7147e961ab45b7271dcae0b1d10e67bc76df62449f2165aab7d0d2fe3249"
+      }
+    },
+    "flat": {
+      "status": 200,
+      "contentType": "image/png",
+      "cacheControl": "public, max-age=3600",
+      "body": {
+        "size": 127882,
+        "sha256": "9e6f7147e961ab45b7271dcae0b1d10e67bc76df62449f2165aab7d0d2fe3249"
+      }
+    }
+  }
+}

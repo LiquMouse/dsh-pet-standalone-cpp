@@ -1,0 +1,136 @@
+{
+  "case": "broadcast",
+  "title": "POST /broadcast 第三方投喂：写进 pets.<id>.say、空文本/未知宠物/坏 JSON 的失败口径",
+  "routePrefix": "/dsh-pet-ng-7340",
+  "source": "legacy-electron-1.0.2-standalone",
+  "steps": {
+    "post": {
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "body": {
+        "ok": true
+      }
+    },
+    "state": {
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "cacheControl": "no-cache, no-store",
+      "body": {
+        "sections": {
+          "balance": {
+            "counter": "<counter>",
+            "data": {
+              "ok": false,
+              "provider": "deepseek-official",
+              "reason": "credential-missing",
+              "message": "缺少凭证 DEEPSEEK_API_KEY"
+            }
+          },
+          "workStatus": {
+            "counter": "<counter>",
+            "data": {
+              "state": null,
+              "task": null,
+              "ts": "<ts>",
+              "sessionId": null,
+              "sessionName": null,
+              "kind": null
+            }
+          },
+          "notify": {
+            "counter": "<counter>",
+            "data": null
+          }
+        },
+        "pets": {
+          "main": {
+            "say": {
+              "counter": "<counter>",
+              "data": {
+                "text": "夹具巡检完毕"
+              }
+            },
+            "anim": {
+              "counter": "<counter>",
+              "data": null
+            }
+          }
+        },
+        "configVersion": "<configVersion>"
+      }
+    },
+    "empty": {
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "body": {
+        "ok": false,
+        "reason": "bad-request",
+        "message": "text 为空"
+      }
+    },
+    "unknown-pet": {
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "body": {
+        "ok": false,
+        "reason": "unknown-pet",
+        "message": "没有这只桌宠：nope"
+      }
+    },
+    "bad-json": {
+      "status": 400,
+      "contentType": "application/json; charset=utf-8",
+      "body": {
+        "error": "invalid JSON body"
+      }
+    },
+    "state-after": {
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "cacheControl": "no-cache, no-store",
+      "body": {
+        "sections": {
+          "balance": {
+            "counter": "<counter>",
+            "data": {
+              "ok": false,
+              "provider": "deepseek-official",
+              "reason": "credential-missing",
+              "message": "缺少凭证 DEEPSEEK_API_KEY"
+            }
+          },
+          "workStatus": {
+            "counter": "<counter>",
+            "data": {
+              "state": null,
+              "task": null,
+              "ts": "<ts>",
+              "sessionId": null,
+              "sessionName": null,
+              "kind": null
+            }
+          },
+          "notify": {
+            "counter": "<counter>",
+            "data": null
+          }
+        },
+        "pets": {
+          "main": {
+            "say": {
+              "counter": "<counter>",
+              "data": {
+                "text": "夹具巡检完毕"
+              }
+            },
+            "anim": {
+              "counter": "<counter>",
+              "data": null
+            }
+          }
+        },
+        "configVersion": "<configVersion>"
+      }
+    }
+  }
+}

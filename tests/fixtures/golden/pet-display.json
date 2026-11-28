@@ -1,0 +1,78 @@
+{
+  "case": "pet-display",
+  "title": "POST /pet-display 单只宠物显示位置：400/404 分支与成品聚合",
+  "routePrefix": "/dsh-pet-ng-7340",
+  "source": "legacy-electron-1.0.2-standalone",
+  "steps": {
+    "missing-id": {
+      "status": 400,
+      "contentType": "application/json; charset=utf-8",
+      "body": {
+        "error": "missing pet id"
+      }
+    },
+    "bad-display": {
+      "status": 400,
+      "contentType": "application/json; charset=utf-8",
+      "body": {
+        "error": "invalid display: bogus"
+      }
+    },
+    "unknown-pet": {
+      "status": 404,
+      "contentType": "application/json; charset=utf-8",
+      "body": {
+        "error": "pet not found: nope"
+      }
+    },
+    "none": {
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "body": [
+        {
+          "id": "main",
+          "name": "像素鲸娘",
+          "size": 462,
+          "balanceEnabled": true,
+          "whisperEnabled": true,
+          "workStatusEnabled": true,
+          "fixedEnabled": false,
+          "display": "none",
+          "position": {
+            "corner": "top-right",
+            "marginX": 24,
+            "marginY": 100
+          }
+        }
+      ]
+    },
+    "both": {
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "body": [
+        {
+          "id": "main",
+          "name": "像素鲸娘",
+          "size": 462,
+          "balanceEnabled": true,
+          "whisperEnabled": true,
+          "workStatusEnabled": true,
+          "fixedEnabled": false,
+          "display": "both",
+          "position": {
+            "corner": "top-right",
+            "marginX": 24,
+            "marginY": 100
+          }
+        }
+      ]
+    },
+    "bad-json": {
+      "status": 400,
+      "contentType": "application/json; charset=utf-8",
+      "body": {
+        "error": "invalid JSON body"
+      }
+    }
+  }
+}
