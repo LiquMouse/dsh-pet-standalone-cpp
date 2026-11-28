@@ -19,6 +19,8 @@ struct AppOptions {
     bool showHelp = false;
     // --no-host：只起进程不起本地 HTTP 服务（窗口层自检、单实例验收时用）。
     bool noHost = false;
+    // --perf-probe <seconds>：跑指定秒数后打印性能摘要并退出（M9 验收用）；0 = 关闭。
+    double perfProbeSeconds = 0.0;
     // --open-settings / --open-chat：启动后直接打开对应窗口（验收截图用）。
     bool openSettings = false;
     bool openChat = false;

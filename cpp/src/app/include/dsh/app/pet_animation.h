@@ -56,6 +56,9 @@ class PetAnimation {
   /// 档位变化时切到 events.workStatus 对应动画。
   void SetWorkState(std::string state);
 
+  /// 距下一帧还有多少毫秒（-1 = 无可用帧/未打开）；主循环据此决定睡多久。
+  std::int64_t MsUntilNextFrame() const;
+
   /// 当前正在播的动画名（日志/验收用）。
   const std::string& CurrentClip() const;
 

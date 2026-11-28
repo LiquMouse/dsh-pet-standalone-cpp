@@ -62,6 +62,10 @@ public:
 
     // 从当前起点算已经过的毫秒数（未打开返回 0）。
     int64_t ElapsedMs(int64_t nowMs) const;
+
+    // 距“下一帧应当显示”还有多少毫秒（调用方据此决定睡多久，避免空转烧 CPU）。
+    // 未打开 / 片长为 0 返回 -1。
+    int64_t MsUntilNextFrame(int64_t nowMs) const;
     // 一次性播放用：是否已经播完一遍（未打开或片长为 0 时返回 false）。
     bool PlayedOnce(int64_t nowMs) const;
 

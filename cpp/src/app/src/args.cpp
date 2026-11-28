@@ -71,6 +71,33 @@ AppOptions ParseCommandLine(const std::vector<std::wstring>& arguments) {
             options.openChat = true;
             continue;
         }
+        if (StartsWith(argument, L"--perf-probe")) {
+            std::wstring value;
+            if (StartsWith(argument, L"--perf-probe=")) {
+                value = argument.substr(13);
+            } else if (argument == L"--perf-probe") {
+                if (index + 1 >= arguments.size()) {
+                    options.warnings.push_back(OptionValueMissing(L"--perf-probe"));
+                    continue;
+                }
+                value = arguments[++index];
+            } else {
+                options.warnings.push_back("unknown option ignored: " +
+                                           dsh::common::Utf8FromWide(argument));
+                continue;
+            }
+            try {
+                const double seconds = std::stod(value);
+                if (seconds > 0.0 && seconds <= 3600.0) {
+                    options.perfProbeSeconds = seconds;
+                } else {
+                    options.warnings.push_back("--perf-probe expects 0 < seconds <= 3600; ignored");
+                }
+            } catch (const std::exception&) {
+                options.warnings.push_back("--perf-probe expects a number; ignored");
+            }
+            continue;
+        }
         if (argument == L"--test-pattern") {
             options.testPattern = true;
             continue;
@@ -150,6 +177,7 @@ std::string UsageText() {
     text.append("  --no-host          Do not start the local HTTP service (window self-checks).\n");
     text.append("  --open-settings    Open the settings window right after startup (screenshots).\n");
     text.append("  --open-chat        Open the chat window right after startup (screenshots).\n");
+    text.append("  --perf-probe <sec> Run for <sec> seconds, print a perf summary, then exit.\n");
     text.append("  --test-pattern     Draw a soft-edged disc in each pet window (alpha/hit-test checks).\n");
     text.append("  --version, -V      Print version information and exit.\n");
     text.append("  --help, -h         Print this help and exit.\n\n");

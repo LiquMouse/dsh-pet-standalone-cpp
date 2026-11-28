@@ -26,6 +26,8 @@ target_link_libraries(dsh-pet-ng PRIVATE
     ${DSH_MODULE_TARGETS}
     shell32   # CommandLineToArgvW
     shcore    # GetDpiForMonitor（宠物窗口按屏缩放定位）
+    psapi     # GetProcessMemoryInfo（--perf-probe 的资源读数）
+    winmm     # timeBeginPeriod（perf probe 的 1ms 计时精度）
     user32
 )
 

@@ -1,5 +1,8 @@
 #include "dsh/app/app.h"
 #include <windows.h>
+#include <psapi.h>
+
+#include <mmsystem.h>
 
 #include <cstdint>
 #include <filesystem>
@@ -516,6 +519,34 @@ int Run(HINSTANCE instance, const AppOptions& options) {
     });
 
     std::int64_t last_ui_poll_ms = 0;
+    // ---- 性能探针（--perf-probe）：测真实管线（解码 → 合成 → Present）的帧耗时与资源 ----
+    struct ProbeState {
+        bool active = false;
+        double seconds = 0;
+        std::int64_t started_ms = 0;
+        int frames = 0;
+        int ticks = 0;
+        double worst_frame_ms = 0;
+        double total_frame_ms = 0;
+        std::uint64_t cpu_start_100ns = 0;
+        std::uint64_t wall_start_100ns = 0;
+        double first_frame_ms = -1;
+    } probe;
+    const std::int64_t run_started_ms = static_cast<std::int64_t>(::GetTickCount64());
+    if (options.perfProbeSeconds > 0.0) {
+        FILETIME creation{}, exit_time{}, kernel{}, user{};
+        ::GetProcessTimes(::GetCurrentProcess(), &creation, &exit_time, &kernel, &user);
+        probe.active = true;
+        probe.seconds = options.perfProbeSeconds;
+        probe.started_ms = run_started_ms;
+        probe.cpu_start_100ns =
+            (static_cast<std::uint64_t>(kernel.dwHighDateTime) << 32 | kernel.dwLowDateTime) +
+            (static_cast<std::uint64_t>(user.dwHighDateTime) << 32 | user.dwLowDateTime);
+        probe.wall_start_100ns = static_cast<std::uint64_t>(::GetTickCount64()) * 10000ULL;
+        ::timeBeginPeriod(1);
+        DSH_LOG_INFO("perf probe: {} seconds", probe.seconds);
+    }
+
     int exit_code = 0;
     bool running = true;
     while (running) {
@@ -549,9 +580,63 @@ int Run(HINSTANCE instance, const AppOptions& options) {
             chat_backend.PollReplies();
 #endif
         }
-        pets.Tick();
-        // 等下一拍（最多 8ms）：有输入或被唤醒立刻返回，空闲时也不烧 CPU。
-        ::MsgWaitForMultipleObjectsEx(0, nullptr, 8, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
+        const std::int64_t tick_start_ms = static_cast<std::int64_t>(::GetTickCount64());
+        const int presented_now = pets.Tick();
+        if (probe.active) {
+            ++probe.ticks;
+            const std::int64_t tick_end_ms = static_cast<std::int64_t>(::GetTickCount64());
+            // 只有真正 Present 了新帧的那一拍才算“帧时间”：空闲拍（内容没变）不计入，
+            // 否则 8ms 空转会被误当成帧耗时与帧率。
+            if (presented_now > 0) {
+                const double frame_ms = static_cast<double>(tick_end_ms - tick_start_ms);
+                ++probe.frames;
+                probe.total_frame_ms += frame_ms;
+                if (frame_ms > probe.worst_frame_ms) probe.worst_frame_ms = frame_ms;
+            }
+            if (probe.first_frame_ms < 0 && presented_now > 0) {
+                probe.first_frame_ms = static_cast<double>(tick_end_ms - run_started_ms);
+            }
+            if (tick_end_ms - probe.started_ms >=
+                static_cast<std::int64_t>(probe.seconds * 1000.0)) {
+                FILETIME creation{}, exit_time{}, kernel{}, user{};
+                ::GetProcessTimes(::GetCurrentProcess(), &creation, &exit_time, &kernel, &user);
+                const std::uint64_t cpu_now =
+                    (static_cast<std::uint64_t>(kernel.dwHighDateTime) << 32 | kernel.dwLowDateTime) +
+                    (static_cast<std::uint64_t>(user.dwHighDateTime) << 32 | user.dwLowDateTime);
+                const double wall_s = static_cast<double>(tick_end_ms - probe.started_ms) / 1000.0;
+                const double cpu_pct =
+                    wall_s > 0 ? (static_cast<double>(cpu_now - probe.cpu_start_100ns) / 10000.0) /
+                                     (wall_s * 1000.0) * 100.0
+                               : 0.0;
+                PROCESS_MEMORY_COUNTERS_EX counters{};
+                ::GetProcessMemoryInfo(::GetCurrentProcess(),
+                                       reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&counters),
+                                       sizeof(counters));
+                const double rss_mib = static_cast<double>(counters.WorkingSetSize) / (1024.0 * 1024.0);
+                const double private_mib = static_cast<double>(counters.PrivateUsage) / (1024.0 * 1024.0);
+                const double avg_fps = wall_s > 0 ? static_cast<double>(probe.frames) / wall_s : 0.0;
+                DSH_LOG_INFO(
+                    "perf: seconds={:.1f} pets={} frames={} ticks={} avg_fps={:.1f} avg_frame_ms={:.2f} "
+                    "worst_frame_ms={:.1f} first_frame_ms={:.0f} cpu_pct={:.2f} rss_mib={:.1f} "
+                    "private_mib={:.1f}",
+                    wall_s, pets.WindowCount(), probe.frames, probe.ticks, avg_fps,
+                    probe.frames > 0 ? probe.total_frame_ms / probe.frames : 0.0,
+                    probe.worst_frame_ms,
+                    probe.first_frame_ms < 0 ? 0.0 : probe.first_frame_ms, cpu_pct, rss_mib, private_mib);
+                DSH_LOG_INFO("perf probe finished; exiting");
+                ::timeEndPeriod(1);
+                running = false;
+                break;
+            }
+        }
+        // 等下一拍：默认 8ms；有动画时睡到“下一帧该出现”再醒，空闲（内容不变）不烧 CPU。
+        DWORD wait_ms = 16;
+        for (const auto& [id, animation] : animations) {
+            const std::int64_t until_next = animation->MsUntilNextFrame();
+            if (until_next <= 0) continue;
+            wait_ms = static_cast<DWORD>(std::min<DWORD>(wait_ms, static_cast<DWORD>(until_next)));
+        }
+        ::MsgWaitForMultipleObjectsEx(0, nullptr, wait_ms, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
     }
 
 #if DSH_HAVE_HOST

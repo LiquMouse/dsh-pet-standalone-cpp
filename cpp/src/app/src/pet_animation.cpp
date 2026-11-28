@@ -151,6 +151,8 @@ struct PetAnimation::Impl {
   std::string currentClip;
   int64_t clipStartedMs = 0;
   std::string bubbleText;
+  std::string lastComposedBubble;
+  int lastComposedFrame = -1;
   std::string workState;
   std::string appliedWorkState;
   bool hasAppliedWorkState = false;
@@ -194,6 +196,8 @@ struct PetAnimation::Impl {
     currentClip = name;
     playlist.SetCurrent(name);
     clipStartedMs = dsh::pet::anim::AnimDecoder::SteadyNowMs();
+    lastComposedFrame = -1;
+    lastComposedBubble.clear();
     return true;
   }
 };
@@ -286,6 +290,13 @@ bool PetAnimation::Produce(std::vector<std::uint8_t>* bgra, int* width, int* hei
   dsh::pet::anim::AnimFrame frame;
   if (!impl.decoder.NextFrame(now, &frame) || frame.bgra == nullptr) return false;
 
+  // 帧节拍：内容没变就不重新合成/Present。空闲时（24fps 素材）CPU 才能压到 1% 以下；
+  // 否则 8ms 一拍会以 125fps 反复合成同一张画面。
+  const int frame_index = impl.decoder.CurrentFrameIndex();
+  if (frame_index == impl.lastComposedFrame && impl.bubbleText == impl.lastComposedBubble) {
+    return false;
+  }
+
   dsh::pet::overlay::ComposeInput input;
   input.pet.bgra = frame.bgra;
   input.pet.width = frame.width;
@@ -332,11 +343,18 @@ bool PetAnimation::Produce(std::vector<std::uint8_t>* bgra, int* width, int* hei
         impl.composer->FontFamily());
   }
 
+  impl.lastComposedFrame = frame_index;
+  impl.lastComposedBubble = impl.bubbleText;
   *bgra = std::move(impl.canvas);
   *width = canvas_width;
   *height = canvas_height;
   // 画布交给调用方（窗口层 Present 立即使用）；不要把 vector 再搬回 impl.canvas——
   // 那样 *bgra 会变成空 vector，Present 拿到 nullptr。下一拍 Compose 会按需重新分配。
+}
+
+std::int64_t PetAnimation::MsUntilNextFrame() const {
+  if (impl_ == nullptr || !impl_->decoder.IsOpen()) return -1;
+  return impl_->decoder.MsUntilNextFrame(dsh::pet::anim::AnimDecoder::SteadyNowMs());
 }
 
 const std::string& PetAnimation::CurrentClip() const { return impl_->currentClip; }

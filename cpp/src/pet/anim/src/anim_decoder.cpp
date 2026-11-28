@@ -266,6 +266,18 @@ bool AnimDecoder::PlayedOnce(int64_t nowMs) const {
     return ElapsedMs(nowMs) >= info_.durationMs;
 }
 
+int64_t AnimDecoder::MsUntilNextFrame(int64_t nowMs) const {
+    if (decoder_ == nullptr || info_.durationMs <= 0 || frameStartsMs_.empty()) return -1;
+    const int64_t t = ElapsedMs(nowMs) % info_.durationMs;
+    const int index = FrameIndexAt(t);
+    if (index < 0) return -1;
+    const int64_t next_start = index + 1 < static_cast<int>(frameStartsMs_.size())
+                                   ? frameStartsMs_[static_cast<std::size_t>(index) + 1]
+                                   : info_.durationMs;
+    const int64_t remaining = next_start - t;
+    return remaining > 0 ? remaining : 0;
+}
+
 bool AnimDecoder::NextFrame(int64_t nowMs, AnimFrame* out) {
     if (decoder_ == nullptr || out == nullptr) return false;
 
