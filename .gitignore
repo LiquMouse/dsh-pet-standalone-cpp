@@ -54,7 +54,7 @@ desktop.ini
 .workbuddy-ai/
 
 # ── C++ 骨架（M1）：CMake/vcpkg/CTest 产物全部可再生，不入库 ──
-/build/windows-x64/
+/build/
 /cpp/build/
 /build/vcpkg_installed/
 out/build/

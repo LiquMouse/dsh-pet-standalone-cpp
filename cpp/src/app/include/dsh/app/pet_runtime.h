@@ -24,6 +24,17 @@ namespace dsh::app {
 /// 返回 false 表示这一拍没有新帧（画面保持不变）。
 using FrameProducer = std::function<bool(std::vector<std::uint8_t>* bgra, int* width, int* height)>;
 
+/// 一只已建窗口的静态信息（供动画/覆盖层集成使用）。
+struct PetWindowInfo {
+  std::string id;
+  std::string name;
+  std::string entry;  // 条目 key = 素材根
+  platform::Rect bounds;   // 窗口矩形（屏幕坐标，物理像素）
+  platform::Rect petRect;  // 宠物 stage 盒（屏幕坐标，不含 bottomPad）
+  int bottomPad = 0;
+  int configSize = 0;
+};
+
 struct PetRuntimeOptions {
   std::filesystem::path packageRoot;
   std::filesystem::path dshHome;
@@ -45,6 +56,13 @@ class PetRuntime {
 
   /// 窗口数（= 可见宠物数）。
   std::size_t WindowCount() const;
+
+  /// 全部窗口的静态信息（顺序 = 配置顺序）。
+
+  std::vector<PetWindowInfo> Windows() const;
+
+  /// 某条目（main / pet pack 前缀）的合并后配置 JSON；找不到返回空串。
+  std::string EntryConfigJson(const std::string& entry) const;
 
   /// 给某只宠物注入帧生产者；未注入时窗口保持全透明（调试用）。
   void SetFrameProducer(const std::string& petId, FrameProducer producer);

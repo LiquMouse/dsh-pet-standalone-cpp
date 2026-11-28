@@ -11,6 +11,7 @@
 #include <variant>
 
 #include "dsh/app/data_migration.h"
+#include "dsh/app/pet_animation.h"
 #include "dsh/app/pet_runtime.h"
 #include "dsh/app/single_instance.h"
 #include "dsh/system/crash_dump.h"
@@ -18,6 +19,7 @@
 #if DSH_HAVE_HOST
 #include "host_app.hpp"
 #endif
+#include "json_types.hpp"
 #include "dsh/common/log.h"
 #include "dsh/common/paths.h"
 #include "dsh/common/utf8.h"
@@ -28,6 +30,8 @@ namespace {
 
 // 自定义消息：后台线程收到第二次启动的唤醒信号后，通过 PostThreadMessage 送回主线程。
 constexpr UINT kMessageWake = WM_APP + 0x11;
+// /shutdown 触发：跨线程投递到主循环线程，由消息泵退出。
+constexpr UINT kMessageExit = WM_APP + 0x12;
 
 // 包根：assets/config.jsonc 所在目录。打包版与 exe 同级，开发版在仓库根（向上最多 4 层）。
 std::filesystem::path FindPackageRoot() {
@@ -158,7 +162,14 @@ int Run(HINSTANCE instance, const AppOptions& options) {
             DSH_LOG_INFO("legacy data candidate {}: {} ({})", candidate.label,
                          dsh::common::PathToUtf8(candidate.path), exists ? "exists" : "absent");
         }
-        const MigrationResult migration = MigrateLegacyData(data_root.petDataDirectory, candidates);
+        // 与旧版逐字对齐：DSH_PET_SKIP_MIGRATION=1 时不接管（自动化测试/临时 profile 用）。
+        const auto skip_migration = dsh::common::EnvironmentVariableUtf8(L"DSH_PET_SKIP_MIGRATION");
+        const bool migration_disabled = skip_migration.has_value() && *skip_migration == "1";
+        if (migration_disabled) {
+            DSH_LOG_INFO("legacy data migration disabled by DSH_PET_SKIP_MIGRATION=1");
+        }
+        const MigrationResult migration =
+            migration_disabled ? MigrationResult{} : MigrateLegacyData(data_root.petDataDirectory, candidates);
         if (migration.migrated) {
             DSH_LOG_INFO("migrated legacy data from {}", dsh::common::PathToUtf8(migration.source));
         } else if (!migration.error.empty()) {
@@ -198,6 +209,20 @@ int Run(HINSTANCE instance, const AppOptions& options) {
         host_options.preferredPort = options.port;
         host_options.dataRoot = data_root.dshHome;
         host_options.version = dsh::common::kVersionString;
+        host_options.log = [](int level, std::string_view message) {
+            const std::string text(message);
+            switch (level) {
+                case 0: DSH_LOG_DEBUG("{}", text); break;
+                case 1: DSH_LOG_INFO("{}", text); break;
+                case 2: DSH_LOG_WARN("{}", text); break;
+                default: DSH_LOG_ERROR("{}", text); break;
+            }
+        };
+        const DWORD loop_thread_id = ::GetCurrentThreadId();
+        host_options.request_exit = [loop_thread_id]() {
+            DSH_LOG_INFO("shutdown requested via POST /shutdown");
+            ::PostThreadMessageW(loop_thread_id, kMessageExit, 0, 0);
+        };
         auto started = dsh::host::StartHost(host_options);
         if (const auto* handle = std::get_if<dsh::host::HostHandle>(&started)) {
             host_port = handle->port;
@@ -236,6 +261,54 @@ int Run(HINSTANCE instance, const AppOptions& options) {
         }
         const int presented = pets.PresentAll();
         DSH_LOG_INFO("--test-pattern: presented {} pet window(s)", presented);
+    } else if (pets.WindowCount() > 0) {
+        // 真实动画管线：每只宠物一个 AnimDecoder + FrameComposer，喂给窗口层 Present。
+        AnimationAssets assets;
+        assets.webpDir = pet_options.packageRoot / L"assets" / L"webp";
+        assets.userAnimWebpDir = data_root.petDataDirectory / L"main-animation" / L"webp";
+        assets.fontFile = pet_options.packageRoot / L"assets" / L"fonts" / L"上首软糖体.ttf";
+        assets.memesDir = pet_options.packageRoot / L"assets" / L"memes";
+        int running = 0;
+        for (const PetWindowInfo& info : pets.Windows()) {
+            const std::string entry_json = pets.EntryConfigJson(info.entry);
+            std::string animations_json;
+            std::string font_json;
+            try {
+                const auto entry_value = dsh::host::Json::parse(entry_json);
+                if (const auto it = entry_value.find("animations"); it != entry_value.end()) {
+                    animations_json = it->dump();
+                }
+                if (const auto it = entry_value.find("font"); it != entry_value.end()) {
+                    font_json = it->dump();
+                }
+            } catch (const std::exception&) {
+                DSH_LOG_WARN("pet {} has no readable entry config; skipping animation", info.id);
+                continue;
+            }
+            PetAnimation::Options animation_options;
+            animation_options.assets = assets;
+            animation_options.animationsJson = animations_json;
+            animation_options.fontJson = font_json;
+            animation_options.canvas = platform::Rect{0, 0, info.bounds.w, info.bounds.h};
+            animation_options.petRect = platform::Rect{info.petRect.x - info.bounds.x,
+                                                      info.petRect.y - info.bounds.y,
+                                                      info.petRect.w, info.petRect.h};
+            animation_options.bottomPadPx = info.bottomPad;
+            std::string animation_error;
+            std::shared_ptr<PetAnimation> animation =
+                PetAnimation::Create(animation_options, &animation_error);
+            if (!animation) {
+                DSH_LOG_WARN("pet {} animation unavailable: {}", info.id, animation_error);
+                continue;
+            }
+            DSH_LOG_INFO("pet {} animation: clip={} font={}", info.id, animation->CurrentClip(),
+                         animation->DescribeFont());
+            pets.SetFrameProducer(info.id, MakeAnimationProducer(animation));
+            ++running;
+        }
+        const int presented = pets.PresentAll();
+        DSH_LOG_INFO("animation pipeline: {} pet(s), first frame presented on {} window(s)", running,
+                     presented);
     }
     DSH_LOG_INFO("entering message loop");
 
@@ -258,6 +331,11 @@ int Run(HINSTANCE instance, const AppOptions& options) {
         while (::PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE) != 0) {
             if (message.message == WM_QUIT) {
                 exit_code = static_cast<int>(message.wParam);
+                running = false;
+                break;
+            }
+            if (message.message == kMessageExit) {
+                DSH_LOG_INFO("exit requested; leaving message loop");
                 running = false;
                 break;
             }

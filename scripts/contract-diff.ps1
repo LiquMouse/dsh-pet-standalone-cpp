@@ -157,6 +157,8 @@ if ($Self) {
   $DshHome = $DataRoot
   $PetDataDir = Join-Path $DshHome 'dsh-pet-ng'
   New-Item -ItemType Directory -Path $PetDataDir -Force | Out-Null
+  # Isolated dir must not adopt real legacy data; -Self sets this too (src/main/index.ts:519).
+  $env:DSH_PET_SKIP_MIGRATION = '1'
   $TargetLabel = 'target-exe'
 }
 

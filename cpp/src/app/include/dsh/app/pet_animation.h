@@ -1,0 +1,64 @@
+// SPDX-License-Identifier: MIT
+// 动画 → 画布 → 窗口 的胶水层（app 负责，模块之间不许互相依赖）。
+//
+// 数据流：anim::AnimDecoder 按时间戳解一帧 640x360 RGBA/BGRA → overlay::FrameComposer
+// 缩放进窗口画布的宠物矩形并叠加气泡/菜单 → 输出窗口等大预乘 BGRA → PetRuntime::Tick
+// 交给 platform::OverlayWindow::Present。
+#pragma once
+
+#include <cstdint>
+#include <filesystem>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include <dsh/platform/dpi_geometry.h>
+
+#include "dsh/app/pet_runtime.h"
+
+namespace dsh::app {
+
+struct AnimationAssets {
+  std::filesystem::path webpDir;         // 包内 assets/webp
+  std::filesystem::path userAnimWebpDir; // <数据目录>/dsh-pet-ng/main-animation/webp（可空）
+  std::filesystem::path fontFile;        // assets/fonts/上首软糖体.ttf（可空 → 回落系统字体）
+  std::filesystem::path memesDir;        // assets/memes（可空）
+};
+
+class PetAnimation {
+ public:
+  struct Options {
+    AnimationAssets assets;
+    std::string animationsJson;  // 该宠物所属条目的 animations 段（JSON 文本）
+    std::string fontJson;        // 全局 font 段（JSON 文本；空则用默认）
+    platform::Rect canvas;       // 窗口画布尺寸（物理像素，原点 0,0）
+    platform::Rect petRect;      // 宠物 stage 盒在画布内的位置（不含 bottomPad）
+    int bottomPadPx = 0;         // 旧版 stage 的 translateY(bottomPad)
+    double dpiScale = 1.0;
+    std::uint32_t seed = 0;      // 0 = 用随机种子；测试传固定值
+  };
+
+  static std::unique_ptr<PetAnimation> Create(const Options& options, std::string* error);
+  ~PetAnimation();
+  PetAnimation(const PetAnimation&) = delete;
+  PetAnimation& operator=(const PetAnimation&) = delete;
+
+  /// 产生下一帧画布（预乘 BGRA）。返回 false = 这一拍没有可画的帧。
+  bool Produce(std::vector<std::uint8_t>* bgra, int* width, int* height);
+
+  /// 当前正在播的动画名（日志/验收用）。
+  const std::string& CurrentClip() const;
+
+  /// 合成器诊断（字体族、是否用内嵌字体）。
+  std::string DescribeFont() const;
+
+ private:
+  explicit PetAnimation(const Options& options);
+  struct Impl;
+  std::unique_ptr<Impl> impl_;
+};
+
+/// 把 PetAnimation 包成 PetRuntime 用的帧生产者（共享所有权，热重载时由 runtime 保留）。
+FrameProducer MakeAnimationProducer(std::shared_ptr<PetAnimation> animation);
+
+}  // namespace dsh::app

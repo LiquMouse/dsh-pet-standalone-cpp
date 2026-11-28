@@ -136,6 +136,8 @@ struct PetRuntime::Impl {
   struct Window {
     PetView view;
     platform::Rect bounds;
+    platform::Rect pet_rect;
+    int bottom_pad = 0;
     std::unique_ptr<platform::OverlayWindow> window;
     FrameProducer producer;
     std::vector<std::uint8_t> canvas;
@@ -190,6 +192,9 @@ bool PetRuntime::Reload(const PetRuntimeOptions& options, std::string* error) {
       Impl::Window entry;
       entry.view = pet;
       entry.bounds = placement.window;
+      entry.pet_rect = placement.pet;
+      entry.bottom_pad = static_cast<int>(std::lround(static_cast<double>(placement.pet.h) *
+                                                (kCanvasH - kFeetY) / kCanvasH));
       entry.window = std::move(window);
       if (const auto it = producers.find(pet.id); it != producers.end()) {
         entry.producer = it->second;
@@ -225,6 +230,37 @@ std::vector<std::string> PetRuntime::PetIds() const {
 }
 
 std::size_t PetRuntime::WindowCount() const { return impl_->windows.size(); }
+
+std::string PetRuntime::EntryConfigJson(const std::string& entry) const {
+  if (entry.empty() || impl_->options.dshHome.empty()) return {};
+  try {
+    dsh::host::ConfigStore store(
+        dsh::host::MakeConfigPaths(impl_->options.packageRoot, impl_->options.dshHome));
+    const dsh::host::Json merged = store.MergeAll();
+    const auto it = merged.find(entry);
+    if (it == merged.end()) return {};
+    return it->dump();
+  } catch (const std::exception&) {
+    return {};
+  }
+}
+
+std::vector<PetWindowInfo> PetRuntime::Windows() const {
+  std::vector<PetWindowInfo> out;
+  out.reserve(impl_->windows.size());
+  for (const auto& window : impl_->windows) {
+    PetWindowInfo info;
+    info.id = window.view.id;
+    info.name = window.view.name;
+    info.entry = window.view.entry;
+    info.bounds = window.bounds;
+    info.petRect = window.pet_rect;
+    info.bottomPad = window.bottom_pad;
+    info.configSize = window.view.size;
+    out.push_back(std::move(info));
+  }
+  return out;
+}
 
 void PetRuntime::SetFrameProducer(const std::string& petId, FrameProducer producer) {
   for (auto& window : impl_->windows) {
