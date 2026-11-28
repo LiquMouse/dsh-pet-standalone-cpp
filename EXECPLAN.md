@@ -1,0 +1,236 @@
+# dsh-pet-ng C++/Win32 重写执行计划
+
+本文件是 living document。Progress、Surprises & Discoveries、Decision Log、Outcomes & Retrospective 四个小节必须随工作推进更新，任何暂停点都要先更新它们再离开。
+
+本文件是当前仓库的执行计划，格式遵循仓库根目录的 PLANS.md；PLANS.md 只定义 ExecPlan 的写法，本文件才是要执行的内容。
+
+## Purpose / Big Picture
+
+把 Electron 桌宠 dsh-pet-ng 重写为 C++/Win32 原生应用，同时保持它对外的本地 HTTP 契约和 DSH bridge 不变。完成后，用户双击一个原生 exe 就能看到同样的透明鲸娘：置顶、点击穿透、跟随多会话状态、播放 WebP 动画；设置、聊天和历史改用 Windows 原生控件；托盘使用原生菜单；安装体积、常驻内存和启动时间都明显低于 Electron 版；机器上不再运行 Node、Electron 或 Chromium。
+
+判断成功不看代码量，看可观察行为：宠物出现并能穿透点击、8 档状态正确、多会话优先级与 TTL 正确、原生设置窗和聊天窗可用中文输入法、任务管理器里没有 Electron 进程、契约差分测试为零差异。
+
+## Progress
+
+- [x] (2026-11-28 17:30Z) 保留旧版完整规格到 docs/legacy/AGENTS-electron-1.0.2.md。
+- [x] (2026-11-28 17:35Z) 按 TechSpokes AGENTS.md v3.0 重写根目录 AGENTS.md，控制在 100 行以内。
+- [x] (2026-11-28 17:40Z) 建立本 EXECPLAN.md，冻结架构决策与里程碑。
+- [x] (2026-11-29 02:05Z) 确定用单个 goal 覆盖 M0–M9，执行主体是智能体团队，结构由主执行者按任务自定。
+- [x] (2026-11-29 02:05Z) 确认构建机已具备 VS2022、Windows SDK、CMake 与 vcpkg；允许本地提交与推送特性分支。
+- [ ] M0 契约冻结与 golden 夹具（未开始）。
+- [ ] M1 C++ 工程骨架与 CI（未开始）。
+- [ ] M2 HTTP 宿主与领域模型（未开始）。
+- [ ] M3 DComp 宠物窗 spike 与正式实现（未开始）。
+- [ ] M4 WebP 动画管线（未开始）。
+- [ ] M5 宠物行为（未开始）。
+- [ ] M6 原生控件 UI（未开始）。
+- [ ] M7 系统集成（未开始）。
+- [ ] M8 打包与数据迁移（未开始）。
+- [ ] M9 验收与清理（未开始）。
+
+## Surprises & Discoveries
+
+Observation: WinUI 3 没有真正的一等公民透明窗，XAML 合成与 WS_EX_LAYERED 不兼容。
+Evidence: 微软 microsoft-ui-reactor 的 windowing-advanced 文档把 True transparent XAML window 列为无法提供，并警告 layered 会绕过 WinUI 合成路径。
+
+Observation: WPF 的 AllowsTransparency 会进入较慢的分层窗呈现路径。
+Evidence: 微软 Window.AllowsTransparency 文档与 2026 年社区实测文章都指出该属性用于非矩形窗口，但带来额外合成开销。
+
+Observation: WebM 的文件更小，但解码内存比 WebP 高得多。
+Evidence: VP9-alpha 需要颜色流与 alpha 流两套参考帧；单只宠物解码器约 18–30MiB，WebP 约 8–14MiB。
+
+Observation: 原生控件无法在逐像素透明的分层窗或 DComp 窗里正常绘制。
+Evidence: UpdateLayeredWindow 的窗口内容来自位图，系统不绘制普通控件；WS_EX_NOREDIRECTIONBITMAP 取消重定向表面后子 HWND 也画不出来。
+
+Observation: Windows 原生 API 对带 alpha 的动画支持有限。
+Evidence: Media Foundation 的 VP9 解码不合成 alpha；WIC 对 APNG 与动态 WebP 只给首帧，只有 GIF 能逐帧取但只有 1-bit 透明。
+
+Observation: Qt 的 QVideoSink 转 QPixmap 会丢掉 alpha。
+Evidence: StackOverflow 上公开的复现案例显示透明像素被替换成黑色；因此 Qt 路线也要自定义解码。
+
+## Decision Log
+
+Decision: 采用混合 UI，宠物覆盖层用 DComp 自绘，设置、聊天、历史和托盘用原生控件。
+Rationale: 逐像素 alpha 与 HWND 控件模型根本冲突；混合方案让透明层保持最佳质量，同时让输入、列表和设置获得 IME、UIA、高对比度和 DPI 支持。
+Date/Author: 2026-11-28/lead
+
+Decision: 运行时动画格式改为动态 WebP，解码使用 libwebp 的 WebPAnimDecoder。
+Rationale: 解码器直接输出 RGBA 帧和时间戳，省掉 alpha 平面合并与参考帧；每只宠物内存约 8–14MiB，切换延迟低；代价是素材体积约为 WebM 的 1.5–3 倍。
+Date/Author: 2026-11-28/lead
+
+Decision: 不采用 GIF、APNG 或 AVIF 作为运行时动画格式。
+Rationale: GIF 只有 1-bit 透明和 256 色，会破坏当前素材的渐变 alpha；APNG 体积过大且 WIC 只给首帧；AVIF 序列工具链和系统支持仍不稳定。
+Date/Author: 2026-11-28/lead
+
+Decision: 语言标准与工具链固定为 C++20、MSVC、CMake 和 vcpkg。
+Rationale: 团队环境是 Windows 加 Visual Studio；vcpkg 能稳定提供 libwebp 与测试依赖；C++20 提供 designated initializers、std::span 和 Concepts，足以写出边界清晰的代码。
+Date/Author: 2026-11-28/lead
+
+Decision: HTTP 服务使用 cpp-httplib，JSON 使用 nlohmann/json，日志使用 spdlog，测试使用 Catch2。
+Rationale: 四个库都是 header-only 或易静态链接，许可证宽松，足以覆盖 12 条端点与单元测试；不引入 Boost 以缩短构建时间。
+Date/Author: 2026-11-28/lead
+
+Decision: 运行时不包含 WebView2、Electron、Chromium 或 Node。
+Rationale: 重写的目的就是去掉这些运行时；设置页和聊天窗改用原生控件后不再需要浏览器内核。
+Date/Author: 2026-11-28/lead
+
+Decision: 保持 /dsh-pet-ng-7340 的 12 条路径、8 档状态顺序、多会话负载和 TTL 语义不变。
+Rationale: DSH bridge 与第三方脚本按这份契约工作；协议一变，桥接和多会话测试全部失效。
+Date/Author: 2026-11-28/lead
+
+Decision: 动画文件放在 assets/webp/，动画名称与 config.jsonc 中的名称完全一致，只把扩展名从 .webm 换成 .webp。
+Rationale: 配置里的动画池、权重、事件映射不需要重写；名称不变也让差分和人工对照更容易。
+Date/Author: 2026-11-28/lead
+
+Decision: 目标平台先做 Windows 10 1809 及以上 x64，ARM64 留到 M8 之后再评估。
+Rationale: DirectComposition 与 D3D11 在 1809 已可用；先锁定一个平台能把验收标准写死。
+Date/Author: 2026-11-28/lead
+
+Decision: legacy 源码保留在仓库根目录只读，新 C++ 工程放在 cpp/，M8 之前不删除旧代码。
+Rationale: 旧代码是契约、素材和行为的参考；过早删除会让差分和人工对照失去依据。
+Date/Author: 2026-11-28/lead
+
+Decision: 用一个 goal 覆盖 M0–M9，不按里程碑拆分多个 goal。
+Rationale: 里程碑之间存在硬依赖，拆成多个 goal 会在每个边界重新载入上下文并重复协商范围；单 goal 加本文件的 living sections 已足以承载进度与决策。
+Date/Author: 2026-11-29/lead
+
+Decision: 执行主体是智能体团队，团队规模、成员角色与分工由主执行者按任务自行决定，不预设固定架构。
+Rationale: 各阶段的并行面不同，固定模板会让成员在无活可干时闲置，或在同一文件上互相覆盖；按可独立验收的交付面切分并由主执行者动态调整更符合实际。
+Date/Author: 2026-11-29/lead
+
+Decision: 允许本地提交并推送特性分支，不直接改 main，不 force push。
+Rationale: 小步提交便于按里程碑回滚与审查；禁止 force push 与直改 main 可以避免覆盖他人的提交。
+Date/Author: 2026-11-29/lead
+
+Decision: 构建环境视为已就绪，M1 只做版本验证与记录，不安排工具链安装。
+Rationale: 构建机已装 VS2022、Windows SDK、CMake 与 vcpkg；把时间花在实现和验收上比重复安装更有价值。
+Date/Author: 2026-11-29/lead
+
+## Outcomes & Retrospective
+
+尚未开始（2026-11-28）。M9 完成后在这里补：实际达成的体积、内存、启动时间、契约差异、遗留缺口，以及哪些决策事后看是错的。
+
+## Context and Orientation
+
+仓库位置：Windows 上是 D:\dsh-pet-standalone-cpp，WSL 里是 /mnt/d/dsh-pet-standalone-cpp。旧仓库仍在 D:\dsh-pet-standalone，作为契约与素材来源。两个目录是兄弟目录。
+
+当前状态：本仓库是旧仓库的副本，根目录保留 Electron 版源码、assets、bridge、API.md 和 openapi.yaml；新增了 docs/legacy/AGENTS-electron-1.0.2.md、重写后的 AGENTS.md、PLANS.md 与本文件；还没有任何 C++ 代码。
+
+执行主体：本计划由一个 goal 加一支智能体团队完成。团队结构不预先固定，主执行者按阶段需要增减成员；每个成员只负责登记过的写入范围，跨范围改动要先改任务板再动手。构建机已具备 VS2022、Windows SDK、CMake 与 vcpkg；Git 允许本地提交与推送特性分支，不允许直接改 main 或 force push。
+
+旧应用结构：Electron 主进程开透明置顶小窗，窗口内容是 DOM；渲染端用 video 标签播放 VP9-alpha WebM；设置页是 React 页面，通过本地 HTTP 服务提供；本地服务默认监听 127.0.0.1:7340，端口被占用时顺延；对外前缀是 /dsh-pet-ng-7340。
+
+新应用结构：一个原生进程。cpp/src/platform 负责 Win32 窗口、DirectComposition、D3D11、D2D/DWrite 和 DPI；cpp/src/pet 负责动画解码、帧调度、物理和宠物行为；cpp/src/host 负责 HTTP、配置、状态、工作状态、密钥、记忆、LLM 与余额；cpp/src/ui 负责设置窗、聊天窗、托盘菜单和原生控件；cpp/src/app 负责启动、单实例、日志和生命周期。
+
+协议摘要：GET /state、GET /config、GET /config/meta、GET /models、GET /chat、POST /whisper、POST /broadcast、POST /anim、POST /work-status、POST /chat、POST /balance、POST /reload、PUT /config、POST /config、POST /pet-display；另有 /thumb/{素材根}/{文件}、/font/{文件}、/pic/{文件} 三条素材路由和 /health、/shutdown。具体字段以 openapi.yaml 为准。
+
+状态顺序固定为 thinking 0、working 1、result 2、waiting 3、success 4、error 5、compacting 6、subagent 7。多会话聚合优先级为 waiting 100、error 90、compacting 80、subagent 70、working 60、thinking 50、result 40、success 30；同优先级按 updatedAt 或 seq 取最新；success 与 error 是短时终态。
+
+/work-status 请求体包含 sessionId、sessionName、state、text、ttlSec。不传 sessionId 时沿用旧的全局外部会话；传 sessionId 时按会话独立存取；state 为 null 时只清对应会话，不传 sessionId 且 state 为 null 时清空全局外部会话。sessionName 缺失时用 sessionId 前 8 位。TTL 按会话独立计时，心跳重置对应计时器；success 与 error 作为短时终态默认在 3–10 秒后清理。
+
+展示文案：单活跃会话为“会话名：任务文本”，多活跃会话为“N 个会话运行中 · 最近：会话名”。任务与会话名必须来自同一个会话。
+
+数据目录：$DSH_HOME 优先，缺省是用户主目录下的 .dsh；桌宠数据在 $DSH_HOME/dsh-pet-ng，包含 app-config.json、secrets.json、memory.json、main-config.jsonc、pet/、main-animation/。安装版与便携版的数据目录规则沿用旧版：便携版 data/ 跟着程序走，安装版在 %LOCALAPPDATA%。
+
+术语：DComp 指 DirectComposition；DXGI 是 D3D 的显示与交换链层；BGRA 是像素字节序；premultiplied alpha 指颜色已乘以 alpha；golden 夹具是从旧服务录制的固定响应样本；ExecPlan 是本文件的类型；TTL 是存活时间；DSH bridge 是跑在 dsh-tui 里的 JavaScript 桥接插件。
+
+## Plan of Work
+
+执行方式。本计划由单个 goal 驱动。主执行者先用 create_goal 冻结验收标准，再按可独立验收的交付面把工作分给智能体团队，团队结构与人数按当前阶段决定。每个成员在共享任务板上登记 write scopes 与 blocked_by，先 claim 再动手，完成即 complete；同一文件同一时间只由一个成员写入。集成、全量测试和最终 diff 审查留在主执行者手里。成员遇到契约分歧先上报，由主执行者写 Decision Log 后再继续。
+
+M0 契约冻结与基线。目标是让后面所有实现都有可对照的期望值。在 Windows 上启动旧 Electron 应用，用脚本抓取 12 条端点的响应，归一化时间戳、端口、版本号、计数器等易变字段，保存到 tests/fixtures/golden/。同时写 scripts/contract-diff.ps1：启动被测服务，逐条请求，归一化后与夹具比较，差异非零就退出 1。产出是一份可重复执行的差分命令，以及一份记录“哪些字段被归一化、为什么”的说明。
+
+M1 工程骨架。建立 cpp/ 目录、CMakePresets、vcpkg.json、clang-format、日志和单实例互斥量。main 只做参数解析、数据目录解析、日志初始化和生命周期编排，不写业务。CI 增加 Windows job，执行配置、构建、ctest 和格式检查。产出是一个能打印版本号、能写日志、能被 CI 构建的空壳。
+
+M2 HTTP 宿主与领域模型。实现 ConfigStore（JSONC 合并、白名单、用户层写回）、StateStore、WorkStatusStore（8 档、优先级、TTL、多会话）、MemoryStore、SecretStore（DPAPI 与 enc:v1: 兼容）、LLM 与余额客户端、素材路由与防穿越。HTTP 层只做 Host 与 Origin 校验、端口顺延、路由分发和错误兜底，业务逻辑全部在 host 模块。产出是 contract-diff 全绿。
+
+M3 DComp 宠物窗。先用一个静态 WebP 帧做 spike：创建 WS_EX_NOREDIRECTIONBITMAP 窗口，绑定 DComp target，创建 premultiplied alpha 交换链，用 WM_NCHITTEST 做逐点穿透，验证置顶、双屏、150% DPI、焦点与 Alt-Tab 行为。spike 通过后把窗口层固化为 OverlayWindow，并补 topmost watchdog。产出是一份 spike 报告和可复用的窗口层。
+
+M4 WebP 动画管线。写 tools/convert-webm-to-webp，把 128 段 WebM 转成同尺寸、同帧率、带 alpha 的 WebP，保留原始文件名，输出到 assets/webp/。实现 AnimDecoder 包装 WebPAnimDecoder，按时间戳产出 RGBA 帧；实现帧环、D3D11 纹理上传、双缓冲和首帧确认；实现动画状态机、权重抽取、idle/turn/move、8 档工作状态映射和终态回落。产出是 10 段动画连续播放、边缘 alpha 正确、帧率与 CPU 达标。
+
+M5 宠物行为。把旧版 physics、drive-loops、desktop-geometry 的纯逻辑移植到 C++，保持拖拽、抛掷、跨窗碰撞、漫游、睡眠与吵醒的行为。多宠物在同一进程内共享碰撞 broker，不再走 IPC。产出是人工验收清单全部通过。
+
+M6 原生控件 UI。设置窗使用对话框模板加公共控件，覆盖大小、位置、功能开关、外观、手感、存储、模型与密钥；聊天窗使用 RichEdit 加历史列表；托盘使用 TrackPopupMenu；补深色模式、DPI、UIA 和中文输入法。产出是键盘导航、输入法、高对比度三项人工验收通过。
+
+M7 系统集成。补 DPAPI 密钥、注册表开机自启、Toast 通知、单实例唤醒、更新检查、崩溃日志和退出清理。产出是安装后首次启动到退出的完整链路无残留。
+
+M8 打包与数据迁移。产出便携 zip 与 Inno Setup 安装包；验证旧版数据目录能被接管；验证卸载不残留；可选的代码签名留到发布前。产出是干净虚拟机上安装、运行、升级、卸载四项通过。
+
+M9 验收与清理。跑完整回归、性能基准和契约差分；补 README、架构说明和故障排查；把 legacy 源码移入 legacy/ 或删除；更新本文件的 Outcomes & Retrospective。产出是验收报告和可发布的安装包。
+
+## Concrete Steps
+
+所有命令在 /mnt/d/dsh-pet-standalone-cpp（WSL）或 D:\dsh-pet-standalone-cpp（Windows）执行。M0 抓取夹具需要在 Windows 桌面会话里启动旧应用。
+
+    cd /mnt/d/dsh-pet-standalone-cpp
+    cmake --preset windows-x64
+    cmake --build --preset windows-x64
+    ctest --preset windows-x64 --output-on-failure
+
+预期输出：配置阶段找到 MSVC 与 vcpkg 依赖；构建输出 dsh-pet-ng.exe；ctest 全部通过。
+
+    powershell -ExecutionPolicy Bypass -File scripts/capture-golden.ps1 -Base http://127.0.0.1:7340
+
+预期输出：tests/fixtures/golden/ 下生成 state.json、config.json、models.json、work-status.json 等夹具，脚本打印每个文件的归一化字段数。
+
+    powershell -ExecutionPolicy Bypass -File scripts/contract-diff.ps1 -Exe build/windows-x64/dsh-pet-ng.exe
+
+预期输出：逐条打印 PASS，最后打印 contract diff: 0 differences，退出码 0。任何一条 FAIL 都打印期望与实际的前三个差异字段。
+
+    powershell -ExecutionPolicy Bypass -File scripts/bench-anim.ps1 -Clip assets/webp/鲸娘-待机眨眼.webp -Seconds 30
+
+预期输出：打印平均帧率、最差帧时间、CPU 占用、首帧延迟和进程私有工作集。
+
+## Validation and Acceptance
+
+行为验收：桌面上出现透明宠物，宠物身体可拖动，透明像素点击穿透到桌面或浏览器；右键菜单可打开；8 档工作状态分别播放对应动画并显示正确文案；两个会话同时活跃时按优先级展示，TTL 到期只清对应会话；关闭一个会话后另一个会话接管；原生设置窗可修改并保存配置；聊天窗可用中文输入法输入并收到回复；托盘菜单可打开设置、重载、退出。
+
+性能验收：单只宠物私有工作集不超过 60MiB，四只不超过 100MiB；640×360、24fps 播放时最差帧时间不超过 50ms；拖动时窗口跟随不低于 55fps；首帧延迟不超过 50ms；空闲 CPU 不超过 1%。
+
+契约验收：contract-diff 对 12 条路径全部为零差异；/state 的 counter 严格递增；/work-status 的旧客户端不传 sessionId 时行为与旧版一致；素材路由对 ..\ 与编码穿越返回 404。
+
+打包验收：便携 zip 解压后双击可运行；安装包在干净虚拟机可安装、升级、卸载；卸载后数据目录按旧版规则处理；运行中的进程列表里没有 node、electron 或 chrome。
+
+## Idempotence and Recovery
+
+构建可重复：build/ 与 out/ 全部由 CMake 生成，删除后重跑配置即可；vcpkg 使用二进制缓存，失败时删除 build/vcpkg_installed 重试。
+
+夹具只读：tests/fixtures/golden/ 一旦提交就不再手改；需要更新时重新录制并在 Decision Log 说明原因。
+
+数据安全：首次运行前把旧数据目录整份备份到 dsh-pet-ng.bak-时间戳；迁移失败时保留原目录并让应用以默认配置启动。密钥解密失败按未配置处理，不删除原文件。
+
+回滚路径：M8 之前保留旧 Electron 版可执行文件；新版本出问题时用户可退回。DComp spike 失败时退回 WS_EX_LAYERED 加 UpdateLayeredWindow 的 CPU 合成路径，并在 Decision Log 记录性能代价。WebP 体积不可接受时退回 WebM 加 libvpx，通过 --anim-backend 开关切换，两种后端共享同一套 AnimDecoder 接口。
+
+## Artifacts and Notes
+
+基准记录模板（每次测完追加一行）：
+
+    date=2026-11-28 clip=鲸娘-待机眨眼 fps=24.0 worst_frame_ms=18.2 cpu_pct=3.4 first_frame_ms=31 rss_mib=42 pets=1
+
+契约差分样例：
+
+    GET /dsh-pet-ng-7340/state  PASS
+    POST /dsh-pet-ng-7340/work-status  PASS
+    contract diff: 0 differences
+
+DComp spike 记录模板：
+
+    window=WS_EX_NOREDIRECTIONBITMAP+TOOLWINDOW+NOACTIVATE
+    dpi=150% monitors=2 hit_test=HTTRANSPARENT topmost=pass
+    drag_fps=59 alpha_edges=pass black_frame=0
+
+## Interfaces and Dependencies
+
+动画接口：AnimDecoder 提供 Open(path)、NextFrame(frame)、Rewind()、Close()；AnimFrame 包含 bgra 指针、width、height、stride、ptsMs 和 hasAlpha。实现必须复用帧缓冲，稳态解码不逐帧分配。
+
+窗口接口：OverlayWindow 提供 Create(options)、Present(frame)、SetBounds(rect)、SetTopmost(bool)、Destroy()；HitTester 提供 HitTest(screenPoint)，命中身体返回 true，透明像素返回 false。
+
+领域接口：WorkStatusStore 提供 Apply(input) 与 Snapshot()；ConfigStore 提供 Load() 与 SaveUserLayer(config)；SecretStore 提供 Seal(plain) 与 Open(stored)；MemoryStore 提供 Read() 与 WithLock(fn)；HttpHost 提供 Start(preferredPort) 与 Stop()。
+
+UI 接口：SettingsWindow 提供 ShowModal()；ChatWindow 提供 Show()、AppendMessage(role, text)、OnSend(callback)；TrayMenu 提供 Show(items, anchor)。
+
+依赖库：libwebp（BSD）、cpp-httplib（MIT）、nlohmann/json（MIT）、spdlog（MIT）、Catch2（BSL-1.0）、WinHTTP（系统）、D3D11 与 DXGI（系统）、Direct2D 与 DirectWrite（系统）、DirectComposition（系统）、Crypt32（系统）、Shell32 与 Shlwapi（系统）。
+
+构建依赖：CMake 3.28 及以上、vcpkg manifest 模式、MSVC 19.4x、Windows 10 SDK 10.0.19041 及以上、clang-format 18 及以上。
+
+素材依赖：assets/webp/ 下的动画文件、assets/fonts/ 下的字体、assets/pic/ 与 assets/memes/ 下的图片；文件名与 config.jsonc 中的引用必须完全一致。

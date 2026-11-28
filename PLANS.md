@@ -1,5 +1,7 @@
 # Codex Execution Plans (ExecPlans)
 
+本仓库的执行计划见 EXECPLAN.md；本文件只定义 ExecPlan 的格式与维护要求。
+
 This file defines how to write and maintain an ExecPlan: a self-contained, living specification that a novice can follow to deliver observable, working behavior in this repository.
 
 ## When to Use an ExecPlan
