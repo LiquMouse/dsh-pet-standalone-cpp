@@ -20,6 +20,16 @@ target_include_directories(dsh-pet-ng PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/inclu
 
 dsh_apply_warnings(dsh-pet-ng)
 
+# host 模块由 protocol 成员实现，它的可启动入口 host_app.hpp 是集成开关：
+# 头文件出现之前 app 仍能单独构建（M1 行为），出现后自动接线（M2 集成），
+# 这样两名成员不会因为“谁先提交”互相卡住。
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../host/host_app.hpp")
+    target_compile_definitions(dsh-pet-ng PRIVATE DSH_HAVE_HOST=1)
+    message(STATUS "app: host integration enabled (host_app.hpp found)")
+else()
+    message(STATUS "app: host integration disabled (host_app.hpp not written yet)")
+endif()
+
 # VS 多配置生成器默认把 exe 放到 <binaryDir>/<Config>/；验收与脚本约定
 # build/windows-x64/dsh-pet-ng.exe，所以显式压平到 binaryDir（Debug/Release 共用，
 # 后构建的配置覆盖前一个，开发机上足够；发布产物由 M8 打包流程另存）。

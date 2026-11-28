@@ -7,7 +7,13 @@
 #include <system_error>
 #include <utility>
 
+#include <optional>
+#include <variant>
+
 #include "dsh/app/single_instance.h"
+#if DSH_HAVE_HOST
+#include "host_app.hpp"
+#endif
 #include "dsh/common/log.h"
 #include "dsh/common/paths.h"
 #include "dsh/common/utf8.h"
@@ -126,7 +132,36 @@ int Run(HINSTANCE instance, const AppOptions& options) {
         DSH_LOG_WARN("single-instance: {}", instance_error);
     }
 
-    DSH_LOG_INFO("M1 skeleton ready: no HTTP host, window or tray yet; entering message loop");
+    // 本地 HTTP 服务：契约的唯一入口。host 失败时直接退出，不要留下“进程活着但没有任何
+    // 服务”的半死状态——bridge 与脚本会把那当成端口冲突无限重试。
+    std::optional<int> host_port;
+    if (!options.noHost) {
+#if DSH_HAVE_HOST
+        dsh::host::HostStartOptions host_options;
+        host_options.preferredPort = options.port;
+        host_options.dataRoot = data_root.dshHome;
+        host_options.version = dsh::common::kVersionString;
+        auto started = dsh::host::StartHost(host_options);
+        if (const auto* handle = std::get_if<dsh::host::HostHandle>(&started)) {
+            host_port = handle->port;
+            DSH_LOG_INFO("http host listening on 127.0.0.1:{}", *host_port);
+            if (*host_port != options.port) {
+                DSH_LOG_WARN("preferred port {} was busy; serving on {}", options.port, *host_port);
+            }
+        } else {
+            ReportFatal("http host failed to start: " + std::get<std::string>(started));
+            instance_lock.StopWatching();
+            dsh::common::log::Shutdown();
+            return 3;
+        }
+#else
+        DSH_LOG_WARN("http host is not linked in this build (host_app.hpp missing); --no-host implied");
+#endif
+    } else {
+        DSH_LOG_INFO("--no-host: local HTTP service disabled");
+    }
+
+    DSH_LOG_INFO("entering message loop (no pet window or tray wired up yet)");
 
     // 先建出消息队列，后台线程的 PostThreadMessage 才有落点。
     MSG message{};
@@ -153,6 +188,12 @@ int Run(HINSTANCE instance, const AppOptions& options) {
     }
 
     instance_lock.StopWatching();
+#if DSH_HAVE_HOST
+    if (!options.noHost) {
+        dsh::host::StopHost();
+        DSH_LOG_INFO("http host stopped");
+    }
+#endif
     DSH_LOG_INFO("dsh-pet-ng shutdown (exit code {})", exit_code);
     dsh::common::log::Shutdown();
     return exit_code;
