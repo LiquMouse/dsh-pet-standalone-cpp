@@ -1,7 +1,8 @@
 # 应用入口：win32 GUI 子系统（wWinMain）。M1 只做参数、数据目录、日志、单实例与生命周期骨架。
 # 可单测的纯逻辑（窗口几何/布局）单独成库：exe 与 tests/app 都链接它，测试不需要拉起整个应用。
 add_library(dsh_app_core STATIC
-    src/pet_layout.cpp)
+    src/pet_layout.cpp
+    src/data_migration.cpp)
 target_include_directories(dsh_app_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(dsh_app_core PUBLIC dsh_project dsh_platform)
 dsh_apply_warnings(dsh_app_core)

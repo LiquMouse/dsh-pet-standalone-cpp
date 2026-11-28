@@ -10,8 +10,11 @@
 #include <optional>
 #include <variant>
 
+#include "dsh/app/data_migration.h"
 #include "dsh/app/pet_runtime.h"
 #include "dsh/app/single_instance.h"
+#include "dsh/system/crash_dump.h"
+#include "dsh/system/shutdown_hooks.h"
 #if DSH_HAVE_HOST
 #include "host_app.hpp"
 #endif
@@ -115,6 +118,24 @@ int Run(HINSTANCE instance, const AppOptions& options) {
         return 2;
     }
 
+    // 首次启动接管旧版数据：候选是旧安装目录 / %APPDATA% / ~/.dsh 三处，只复制不移动。
+    {
+        std::vector<LegacyDir> candidates;
+        const auto app_data = dsh::common::EnvironmentVariableUtf8(L"APPDATA");
+        candidates = LegacyDataDirs(
+            dsh::common::ExecutableDirectory(),
+            app_data.has_value() ? dsh::common::PathFromUtf8(*app_data) : std::filesystem::path(),
+            dsh::common::UserProfileDirectory());
+        const MigrationResult migration = MigrateLegacyData(data_root.petDataDirectory, candidates);
+        if (migration.migrated) {
+            dsh::common::log::DebugPrint(dsh::common::WideFromUtf8(
+                "dsh-pet-ng: migrated legacy data from " + dsh::common::PathToUtf8(migration.source)));
+        } else if (!migration.error.empty()) {
+            dsh::common::log::DebugPrint(dsh::common::WideFromUtf8(
+                "dsh-pet-ng: legacy data migration failed: " + migration.error));
+        }
+    }
+
     dsh::common::log::LogOptions log_options;
     log_options.directory = data_root.petDataDirectory;
     std::string log_error;
@@ -125,6 +146,16 @@ int Run(HINSTANCE instance, const AppOptions& options) {
 
     DSH_LOG_INFO("dsh-pet-ng starting: {} (pid {})", dsh::common::FormatVersionLine(),
                  ::GetCurrentProcessId());
+
+    // 崩溃转储尽早装上：越早，越能抓到启动期（配置/图形初始化）的崩溃。
+    dsh::system::CrashDumpOptions crash_options;
+    crash_options.directory = data_root.petDataDirectory;
+    std::string crash_error;
+    if (dsh::system::InstallCrashHandler(crash_options, &crash_error)) {
+        DSH_LOG_INFO("crash handler installed: {}", dsh::common::PathToUtf8(data_root.petDataDirectory));
+    } else {
+        DSH_LOG_WARN("crash handler unavailable: {}", crash_error);
+    }
     if (!log_ready) {
         DSH_LOG_WARN("log file unavailable: {}", log_error);
     }
@@ -237,14 +268,20 @@ int Run(HINSTANCE instance, const AppOptions& options) {
     }
 
     ::KillTimer(nullptr, kPetTimerId);
-    pets.Stop();
     instance_lock.StopWatching();
+    // 退出清理按 LIFO：后注册先执行，保证宠物窗先释放、HTTP 服务后停。
+    dsh::system::ShutdownHooks hooks;
+    hooks.Register("pet-windows", [&pets] { pets.Stop(); });
 #if DSH_HAVE_HOST
     if (!options.noHost) {
-        dsh::host::StopHost();
-        DSH_LOG_INFO("http host stopped");
+        hooks.Register("http-host", [] {
+            dsh::host::StopHost();
+            DSH_LOG_INFO("http host stopped");
+        });
     }
 #endif
+    hooks.RunAll();
+    dsh::system::UninstallCrashHandler();
     DSH_LOG_INFO("dsh-pet-ng shutdown (exit code {})", exit_code);
     dsh::common::log::Shutdown();
     return exit_code;
