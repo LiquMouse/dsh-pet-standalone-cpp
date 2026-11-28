@@ -17,8 +17,8 @@
 - [x] (2026-11-28 17:40Z) 建立本 EXECPLAN.md，冻结架构决策与里程碑。
 - [x] (2026-11-29 02:05Z) 确定用单个 goal 覆盖 M0–M9，执行主体是智能体团队，结构由主执行者按任务自定。
 - [x] (2026-11-29 02:05Z) 确认构建机已具备 VS2022、Windows SDK、CMake 与 vcpkg；允许本地提交与推送特性分支。
-- [ ] M0 契约冻结与 golden 夹具（未开始）。
-- [ ] M1 C++ 工程骨架与 CI（未开始）。
+- [ ] M0 契约冻结与 golden 夹具（进行中）：harness 成员从旧服务抓取 12 条路径响应，归一化后落 tests/fixtures/golden/，并自检 contract-diff。
+- [ ] M1 C++ 工程骨架与 CI（进行中）：builder 成员搭 cpp/ 的 CMake + vcpkg + MSVC 骨架与 win-build/win-test 批处理通道。
 - [ ] M2 HTTP 宿主与领域模型（未开始）。
 - [ ] M3 DComp 宠物窗 spike 与正式实现（未开始）。
 - [ ] M4 WebP 动画管线（未开始）。
@@ -29,6 +29,12 @@
 - [ ] M9 验收与清理（未开始）。
 
 ## Surprises & Discoveries
+
+Observation: 构建通道只能从 WSL 经 cmd.exe 调 Windows 侧工具，WSL 的 /tmp 也不可靠。
+Evidence: /mnt/c/Windows/System32/cmd.exe /c 调 vcvars64.bat 加 cl 可编译 C++20（输出 hello-msvc）；cmake 在 D:\Program Files\CMake\bin（4.5.1），vcpkg 在 D:\vcpkg（2026-10-29 版），MSVC 14.44.35207，SDK 10.0.26100.0；写在 /tmp 的临时工程在后续调用里消失。
+
+Observation: 机器上没有 clang-format，VS2022 也没装 LLVM 组件。
+Evidence: which clang-format 与 VS 目录下 find clang-format.exe 均为空；需要经 uv（0.13.8 已就位）或 LLVM 官方二进制补，两者都只能算开发期工具。
 
 Observation: WinUI 3 没有真正的一等公民透明窗，XAML 合成与 WS_EX_LAYERED 不兼容。
 Evidence: 微软 microsoft-ui-reactor 的 windowing-advanced 文档把 True transparent XAML window 列为无法提供，并警告 layered 会绕过 WinUI 合成路径。
@@ -104,6 +110,30 @@ Date/Author: 2026-11-29/lead
 
 Decision: 构建环境视为已就绪，M1 只做版本验证与记录，不安排工具链安装。
 Rationale: 构建机已装 VS2022、Windows SDK、CMake 与 vcpkg；把时间花在实现和验收上比重复安装更有价值。
+Date/Author: 2026-11-29/lead
+
+Decision: 产品与仓库脚本不得依赖 Python；确有需要时只用 uv 管理临时环境（uv tool / uv venv），且不得进入构建或发布的必需路径。
+Rationale: 用户明确要求成品项目不使用 Python；构建与运行链路已由 CMake/MSVC、PowerShell、Node 覆盖，引入 Python 只会多一层部署依赖。
+Date/Author: 2026-11-29/lead
+
+Decision: 数据根 = 可执行文件同级的 data/（先做写探测），写不进去才回落到 %APPDATA%\dsh-petNG；桌宠数据在 <数据根>/dsh-pet-ng/。
+Rationale: 旧版 src/main/index.ts 的 resolveDataRoot 就是这么做的——打包版与 per-user 安装版都把数据放在 <exe 目录>/data，便携版“拷走即迁移、卸载即删干净”靠的就是这条；写探测是为了装在只读位置时仍能启动。EXECPLAN 里“安装版在 %LOCALAPPDATA%”指的是 per-user 安装目录本身在 %LOCALAPPDATA%\Programs 下，数据仍跟着 exe 走。
+Date/Author: 2026-11-29/lead
+
+Decision: 首次启动接管旧数据的候选顺序固定为 <exe 目录>/../dsh-pet/data/dsh-pet、%APPDATA%\dsh-pet\dsh-pet、~/.dsh/dsh-pet，只复制不移动；目标目录已有用户数据（除 app.log / app.log.1 / .initialized）则不接管。
+Rationale: 与 src/main/index.ts 的 legacyDataDirs 和 src/main/paths.ts 的 migrateLegacyData 对齐；复制而非移动让用户能退回旧版，忽略日志与标记文件则避免“先启动看了一眼就再也迁不过来”。
+Date/Author: 2026-11-29/lead
+
+Decision: 外部 POST /work-status 未带 sessionName 时，/state 里的 sessionName 保持 null，不按 openapi 描述在宿主侧编造“sessionId 前 8 位”兜底名。
+Rationale: openapi.yaml 说缺省时用前 8 位兜底，但旧实现故意不编造——src/core/work-status-publisher.ts 的 applyExternal 直接传 input.sessionName，注释写明“用 id 兜底会每次写入都覆盖掉 bridge 报来的真标题”。行为以旧实现为准（fixtures 也来自它），兜底名只在展示层拼气泡文案时使用；这条差异在此登记，不改协议文本。
+Date/Author: 2026-11-29/lead
+
+Decision: 外部状态灯每次写入都重排该会话的 TTL；success/error 走终态排他（先清别处终态），其余档位先清本会话终态再写；ttlSec=0 不装定时器。
+Rationale: 与 src/core/work-status-publisher.ts 的 applyExternal 逐行对齐；这是“上一轮对话结果压住刚点亮的灯”这一老问题的修复点，写错会直接表现为状态灯不亮或卡死。
+Date/Author: 2026-11-29/lead
+
+Decision: C++ 工程按模块拆目录，顶层 cpp/CMakeLists.txt 用“子目录存在即 add_subdirectory”的约定自动纳管。
+Rationale: 多名成员并行时不能让所有人改同一个顶层构建文件；把纳入规则写成存在性判断后，成员只在自己的目录里新增 CMakeLists.txt，互不覆盖。
 Date/Author: 2026-11-29/lead
 
 ## Outcomes & Retrospective
