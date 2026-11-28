@@ -10,7 +10,8 @@ add_executable(dsh-pet-ng WIN32
     src/main.cpp
     src/app.cpp
     src/args.cpp
-    src/single_instance.cpp)
+    src/single_instance.cpp
+    src/pet_runtime.cpp)
 
 if(NOT DSH_MODULE_TARGETS)
     message(FATAL_ERROR "DSH_MODULE_TARGETS 为空：app 没有可链接的模块库。")
@@ -21,6 +22,8 @@ target_link_libraries(dsh-pet-ng PRIVATE
     dsh_app_core
     ${DSH_MODULE_TARGETS}
     shell32   # CommandLineToArgvW
+    shcore    # GetDpiForMonitor（宠物窗口按屏缩放定位）
+    user32
 )
 
 # app 的公开头在 include/ 下（<dsh/app/...>），target 自己也要能找到。
@@ -31,6 +34,11 @@ dsh_apply_warnings(dsh-pet-ng)
 # host 模块由 protocol 成员实现，它的可启动入口 host_app.hpp 是集成开关：
 # 头文件出现之前 app 仍能单独构建（M1 行为），出现后自动接线（M2 集成），
 # 这样两名成员不会因为“谁先提交”互相卡住。
+# 顶层 enable_testing() 在文件末尾，本目录在那之前被纳管；补一次（幂等）让 tests/app 进 ctest。
+if(DSH_BUILD_TESTS)
+    enable_testing()
+endif()
+
 if(DSH_BUILD_TESTS AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../../tests/app/CMakeLists.txt")
     add_subdirectory(../../tests/app ${CMAKE_BINARY_DIR}/tests/app)
 endif()

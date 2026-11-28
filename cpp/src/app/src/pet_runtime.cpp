@@ -1,0 +1,298 @@
+#include "dsh/app/pet_runtime.h"
+
+#include <windows.h>
+#include <shellscalingapi.h>
+
+#include <algorithm>
+#include <cmath>
+#include <map>
+#include <unordered_map>
+#include <utility>
+
+#include "dsh/app/pet_layout.h"
+#include "config_store.hpp"
+#include "json_types.hpp"
+#include "paths.hpp"
+
+namespace dsh::app {
+namespace {
+
+std::string EntryErrorMessage(const std::exception& error) { return error.what(); }
+
+std::vector<platform::MonitorDesc> EnumerateMonitors() {
+  std::vector<platform::MonitorDesc> monitors;
+  ::EnumDisplayMonitors(
+      nullptr, nullptr,
+      [](HMONITOR monitor, HDC, LPRECT, LPARAM context) -> BOOL {
+        auto* list = reinterpret_cast<std::vector<platform::MonitorDesc>*>(context);
+        MONITORINFO info{};
+        info.cbSize = sizeof(info);
+        if (!::GetMonitorInfoW(monitor, &info)) return TRUE;
+        platform::MonitorDesc desc;
+        desc.bounds = platform::Rect{info.rcMonitor.left, info.rcMonitor.top,
+                                     info.rcMonitor.right - info.rcMonitor.left,
+                                     info.rcMonitor.bottom - info.rcMonitor.top};
+        desc.work = platform::Rect{info.rcWork.left, info.rcWork.top, info.rcWork.right - info.rcWork.left,
+                                   info.rcWork.bottom - info.rcWork.top};
+        desc.primary = (info.dwFlags & MONITORINFOF_PRIMARY) != 0;
+        UINT dpiX = 96;
+        UINT dpiY = 96;
+        if (SUCCEEDED(::GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &dpiX, &dpiY)) && dpiX > 0) {
+          desc.dpi = dpiX;
+        }
+        list->push_back(desc);
+        return TRUE;
+      },
+      reinterpret_cast<LPARAM>(&monitors));
+  if (monitors.empty()) {
+    platform::MonitorDesc fallback;
+    fallback.bounds = platform::Rect{0, 0, ::GetSystemMetrics(SM_CXSCREEN), ::GetSystemMetrics(SM_CYSCREEN)};
+    fallback.work = fallback.bounds;
+    fallback.primary = true;
+    monitors.push_back(fallback);
+  }
+  return monitors;
+}
+
+int PrimaryIndex(const std::vector<platform::MonitorDesc>& monitors) {
+  for (std::size_t index = 0; index < monitors.size(); ++index) {
+    if (monitors[index].primary) return static_cast<int>(index);
+  }
+  return 0;
+}
+
+double NumberOr(const dsh::host::Json& object, const char* key, double fallback) {
+  if (!object.is_object()) return fallback;
+  const auto it = object.find(key);
+  if (it == object.end() || !it->is_number()) return fallback;
+  return it->get<double>();
+}
+
+std::string StringOr(const dsh::host::Json& object, const char* key, std::string fallback) {
+  if (!object.is_object()) return fallback;
+  const auto it = object.find(key);
+  if (it == object.end() || !it->is_string()) return fallback;
+  return it->get<std::string>();
+}
+
+bool BoolOr(const dsh::host::Json& object, const char* key, bool fallback) {
+  if (!object.is_object()) return fallback;
+  const auto it = object.find(key);
+  if (it == object.end() || !it->is_boolean()) return fallback;
+  return it->get<bool>();
+}
+
+struct PetView {
+  std::string id;
+  std::string name;
+  std::string entry;
+  int size = 462;
+  std::string display = "both";
+  Corner corner = Corner::kTopRight;
+  double marginX = 24.0;
+  double marginY = 100.0;
+};
+
+std::vector<PetView> CollectPets(const dsh::host::Json& merged) {
+  std::vector<PetView> pets;
+  if (!merged.is_object()) return pets;
+  for (auto entry_it = merged.begin(); entry_it != merged.end(); ++entry_it) {
+    const std::string entry = entry_it.key();
+    const dsh::host::Json& conf = entry_it.value();
+    if (!conf.is_object()) continue;
+    const auto list_it = conf.find("pets");
+    if (list_it == conf.end() || !list_it->is_array()) continue;
+    for (const dsh::host::Json& pet : *list_it) {
+      PetView view;
+      view.id = StringOr(pet, "id", "");
+      if (view.id.empty()) continue;
+      view.name = StringOr(pet, "name", view.id);
+      view.entry = entry;
+      const double size = NumberOr(pet, "size", 462.0);
+      view.size = static_cast<int>(std::lround(size > 0 ? size : 462.0));
+      view.display = StringOr(pet, "display", "both");
+      if (view.display == "none" || view.display == "web") continue;
+      const auto position_it = pet.find("position");
+      if (position_it != pet.end() && position_it->is_object()) {
+        const auto corner = ParseCorner(StringOr(*position_it, "corner", "top-right"));
+        if (corner.has_value()) view.corner = *corner;
+        view.marginX = NumberOr(*position_it, "marginX", 24.0);
+        view.marginY = NumberOr(*position_it, "marginY", 100.0);
+      }
+      pets.push_back(std::move(view));
+    }
+  }
+  return pets;
+}
+
+}  // namespace
+
+struct PetRuntime::Impl {
+  struct Window {
+    PetView view;
+    platform::Rect bounds;
+    std::unique_ptr<platform::OverlayWindow> window;
+    FrameProducer producer;
+    std::vector<std::uint8_t> canvas;
+  };
+
+  std::vector<Window> windows;
+};
+
+PetRuntime::PetRuntime() : impl_(std::make_unique<Impl>()) {}
+PetRuntime::~PetRuntime() = default;
+
+bool PetRuntime::Reload(const PetRuntimeOptions& options, std::string* error) {
+  std::vector<Impl::Window> next;
+  try {
+    dsh::host::ConfigStore store(dsh::host::MakeConfigPaths(options.packageRoot, options.dshHome));
+    const dsh::host::Json merged = store.MergeAll();
+    const std::vector<PetView> pets = CollectPets(merged);
+    const std::vector<platform::MonitorDesc> monitors = EnumerateMonitors();
+    const int primary = PrimaryIndex(monitors);
+    for (const PetView& pet : pets) {
+      const platform::MonitorDesc& monitor = monitors[static_cast<std::size_t>(primary)];
+      const double scale = platform::ScaleFromDpi(monitor.dpi);
+      PlacementInput input;
+      input.stage = ComputeStageMetrics(static_cast<double>(pet.size), 0.0);
+      input.corner = pet.corner;
+      input.marginX = pet.marginX;
+      input.marginY = pet.marginY;
+      input.dpiScale = scale;
+      const PlacementResult placement = PlacePet(input, monitor);
+
+      platform::OverlayWindow::Options window_options;
+      window_options.bounds = placement.window;
+      window_options.title = L"dsh-pet-ng " + dsh::host::PathFromUtf8(pet.id).wstring();
+      window_options.windowClass = L"dsh.pet.overlay";
+      window_options.topmost = true;
+      window_options.enableClickThrough = options.clickThrough;
+      platform::OverlayWindow::Status status = platform::OverlayWindow::Status::ok;
+      std::wstring window_error;
+      auto window = platform::OverlayWindow::Create(window_options, &status, &window_error);
+      if (!window || !window->IsValid()) {
+        if (error != nullptr) {
+          *error = "overlay window for pet '" + pet.id + "' failed (status " +
+                   std::to_string(static_cast<int>(status)) + ")";
+        }
+        continue;
+      }
+      Impl::Window entry;
+      entry.view = pet;
+      entry.bounds = placement.window;
+      entry.window = std::move(window);
+      next.push_back(std::move(entry));
+    }
+  } catch (const std::exception& exception) {
+    if (error != nullptr) *error = EntryErrorMessage(exception);
+    return false;
+  }
+
+  impl_->windows = std::move(next);
+  return true;
+}
+
+void PetRuntime::Stop() { impl_->windows.clear(); }
+
+std::vector<std::string> PetRuntime::PetIds() const {
+  std::vector<std::string> ids;
+  ids.reserve(impl_->windows.size());
+  for (const auto& window : impl_->windows) ids.push_back(window.view.id);
+  return ids;
+}
+
+std::size_t PetRuntime::WindowCount() const { return impl_->windows.size(); }
+
+void PetRuntime::SetFrameProducer(const std::string& petId, FrameProducer producer) {
+  for (auto& window : impl_->windows) {
+    if (window.view.id == petId) {
+      window.producer = std::move(producer);
+      return;
+    }
+  }
+}
+
+int PetRuntime::Tick() {
+  int presented = 0;
+  for (auto& window : impl_->windows) {
+    if (!window.producer || !window.window) continue;
+    // 生产者允许两种用法：自己填尺寸，或沿用窗口尺寸（默认给窗口尺寸，方便“整窗画布”的合成器）。
+    int width = window.bounds.w;
+    int height = window.bounds.h;
+    if (!window.producer(&window.canvas, &width, &height)) continue;
+    if (width <= 0 || height <= 0) continue;
+    platform::FrameView frame;
+    frame.bgra = window.canvas.data();
+    frame.width = width;
+    frame.height = height;
+    frame.stride = width * 4;
+    if (window.window->Present(frame)) ++presented;
+  }
+  return presented;
+}
+
+int PetRuntime::PresentAll() { return Tick(); }
+
+const std::string* PetRuntime::HitPet(platform::Point screenPoint) const {
+  for (const auto& window : impl_->windows) {
+    if (!window.window) continue;
+    if (window.window->HitTest(screenPoint) == HTCLIENT) return &window.view.id;
+  }
+  return nullptr;
+}
+
+bool PetRuntime::BoundsOf(const std::string& petId, platform::Rect* bounds) const {
+  for (const auto& window : impl_->windows) {
+    if (window.view.id != petId) continue;
+    if (bounds != nullptr) *bounds = window.bounds;
+    return true;
+  }
+  return false;
+}
+
+std::string PetRuntime::DescribeWindows() const {
+  std::string text;
+  for (const auto& window : impl_->windows) {
+    if (!text.empty()) text += "; ";
+    text += window.view.id + "[" + std::to_string(window.bounds.x) + "," +
+            std::to_string(window.bounds.y) + " " + std::to_string(window.bounds.w) + "x" +
+            std::to_string(window.bounds.h) + "]";
+  }
+  return text;
+}
+
+FrameProducer MakeTestPatternProducer() {
+  return [](std::vector<std::uint8_t>* bgra, int* width, int* height) {
+    if (bgra == nullptr || width == nullptr || height == nullptr) return false;
+    if (*width <= 0 || *height <= 0) return false;
+    const int w = *width;
+    const int h = *height;
+    const std::size_t needed = static_cast<std::size_t>(w) * static_cast<std::size_t>(h) * 4U;
+    if (bgra->size() < needed) bgra->assign(needed, 0);
+    std::fill(bgra->begin(), bgra->end(), static_cast<std::uint8_t>(0));
+    const double cx = w * 0.5;
+    const double cy = h * 0.55;
+    const double radius = std::min(w, h) * 0.28;
+    const double feather = 2.0;
+    for (int y = 0; y < h; ++y) {
+      const double dy = static_cast<double>(y) + 0.5 - cy;
+      auto* row = bgra->data() + static_cast<std::size_t>(y) * static_cast<std::size_t>(w) * 4U;
+      for (int x = 0; x < w; ++x) {
+        const double dx = static_cast<double>(x) + 0.5 - cx;
+        const double distance = std::sqrt(dx * dx + dy * dy);
+        double alpha = (radius - distance) / feather + 0.5;
+        alpha = std::clamp(alpha, 0.0, 1.0);
+        if (alpha <= 0.0) continue;
+        const double a = alpha;
+        auto* pixel = row + static_cast<std::size_t>(x) * 4U;
+        pixel[0] = static_cast<std::uint8_t>(std::lround(80.0 * a));   // B
+        pixel[1] = static_cast<std::uint8_t>(std::lround(200.0 * a));  // G
+        pixel[2] = static_cast<std::uint8_t>(std::lround(240.0 * a));  // R
+        pixel[3] = static_cast<std::uint8_t>(std::lround(255.0 * a));  // A（预乘）
+      }
+    }
+    return true;
+  };
+}
+
+}  // namespace dsh::app

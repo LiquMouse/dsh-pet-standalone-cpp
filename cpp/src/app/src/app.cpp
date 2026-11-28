@@ -10,6 +10,7 @@
 #include <optional>
 #include <variant>
 
+#include "dsh/app/pet_runtime.h"
 #include "dsh/app/single_instance.h"
 #if DSH_HAVE_HOST
 #include "host_app.hpp"
@@ -24,6 +25,27 @@ namespace {
 
 // 自定义消息：后台线程收到第二次启动的唤醒信号后，通过 PostThreadMessage 送回主线程。
 constexpr UINT kMessageWake = WM_APP + 0x11;
+// 宠物窗口每拍（约 30fps）Present 一次。
+constexpr UINT_PTR kPetTimerId = 0x51;
+
+// 包根：assets/config.jsonc 所在目录。打包版与 exe 同级，开发版在仓库根（向上最多 4 层）。
+std::filesystem::path FindPackageRoot() {
+    if (const auto override = dsh::common::EnvironmentVariableUtf8(L"DSH_PET_PACKAGE_ROOT");
+        override.has_value() && !override->empty()) {
+        return std::filesystem::path(dsh::common::WideFromUtf8(*override));
+    }
+    std::filesystem::path directory = dsh::common::ExecutableDirectory();
+    for (int depth = 0; depth < 5 && !directory.empty(); ++depth) {
+        std::error_code error;
+        if (std::filesystem::exists(directory / L"assets" / L"config.jsonc", error) && !error) {
+            return directory;
+        }
+        const auto parent = directory.parent_path();
+        if (parent == directory) break;
+        directory = parent;
+    }
+    return dsh::common::ExecutableDirectory();
+}
 
 void WriteToStderr(std::string_view text) {
     const HANDLE handle = ::GetStdHandle(STD_ERROR_HANDLE);
@@ -161,7 +183,30 @@ int Run(HINSTANCE instance, const AppOptions& options) {
         DSH_LOG_INFO("--no-host: local HTTP service disabled");
     }
 
-    DSH_LOG_INFO("entering message loop (no pet window or tray wired up yet)");
+    // 宠物窗口：按配置把每只 desktop/both 的宠物落成一个透明覆盖层窗口。
+    // 包根用于找 assets/config.jsonc：优先 DSH_PET_PACKAGE_ROOT，其次从 exe 目录向上找。
+    PetRuntime pets;
+    std::string pet_error;
+    PetRuntimeOptions pet_options;
+    pet_options.dshHome = data_root.dshHome;
+    pet_options.packageRoot = FindPackageRoot();
+    if (pets.Reload(pet_options, &pet_error)) {
+        DSH_LOG_INFO("pet windows: {} ({})", pets.WindowCount(), pets.DescribeWindows());
+    } else {
+        DSH_LOG_WARN("pet windows unavailable: {}", pet_error);
+    }
+    if (options.testPattern) {
+        for (const std::string& id : pets.PetIds()) {
+            pets.SetFrameProducer(id, MakeTestPatternProducer());
+        }
+        const int presented = pets.PresentAll();
+        DSH_LOG_INFO("--test-pattern: presented {} pet window(s)", presented);
+    }
+    if (pets.WindowCount() > 0) {
+        ::SetTimer(nullptr, kPetTimerId, 33, nullptr);
+    }
+
+    DSH_LOG_INFO("entering message loop");
 
     // 先建出消息队列，后台线程的 PostThreadMessage 才有落点。
     MSG message{};
@@ -175,6 +220,10 @@ int Run(HINSTANCE instance, const AppOptions& options) {
     int exit_code = 0;
     BOOL result = FALSE;
     while ((result = ::GetMessageW(&message, nullptr, 0, 0)) > 0) {
+        if (message.message == WM_TIMER && message.wParam == kPetTimerId) {
+            pets.Tick();
+            continue;
+        }
         if (message.message == kMessageWake) {
             DSH_LOG_INFO("wake request handled (no settings window wired up in M1)");
             continue;
@@ -187,6 +236,8 @@ int Run(HINSTANCE instance, const AppOptions& options) {
         exit_code = 1;
     }
 
+    ::KillTimer(nullptr, kPetTimerId);
+    pets.Stop();
     instance_lock.StopWatching();
 #if DSH_HAVE_HOST
     if (!options.noHost) {

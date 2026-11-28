@@ -63,6 +63,10 @@ AppOptions ParseCommandLine(const std::vector<std::wstring>& arguments) {
             options.noHost = true;
             continue;
         }
+        if (argument == L"--test-pattern") {
+            options.testPattern = true;
+            continue;
+        }
 
         if (StartsWith(argument, L"--port")) {
             std::wstring value;
@@ -136,6 +140,7 @@ std::string UsageText() {
     text.append("  --data-dir <path>  Override the DSH_HOME data root; pet data is stored in\n");
     text.append("                     <path>\\dsh-pet-ng\\ (same layout as the legacy app).\n");
     text.append("  --no-host          Do not start the local HTTP service (window self-checks).\n");
+    text.append("  --test-pattern     Draw a soft-edged disc in each pet window (alpha/hit-test checks).\n");
     text.append("  --version, -V      Print version information and exit.\n");
     text.append("  --help, -h         Print this help and exit.\n\n");
     text.append("Environment:\n");

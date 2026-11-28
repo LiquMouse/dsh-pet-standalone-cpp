@@ -19,6 +19,8 @@ struct AppOptions {
     bool showHelp = false;
     // --no-host：只起进程不起本地 HTTP 服务（窗口层自检、单实例验收时用）。
     bool noHost = false;
+    // --test-pattern：宠物窗口里画一张软边圆盘，用于在动画管线接好前验证 alpha/穿透/置顶。
+    bool testPattern = false;
     // 无法识别或非法但可忽略的参数（UTF-8），启动后写进日志。
     std::vector<std::string> warnings;
 };

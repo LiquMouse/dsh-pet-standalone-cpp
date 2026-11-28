@@ -17,8 +17,15 @@
 - [x] (2026-11-28 17:40Z) 建立本 EXECPLAN.md，冻结架构决策与里程碑。
 - [x] (2026-11-29 02:05Z) 确定用单个 goal 覆盖 M0–M9，执行主体是智能体团队，结构由主执行者按任务自定。
 - [x] (2026-11-29 02:05Z) 确认构建机已具备 VS2022、Windows SDK、CMake 与 vcpkg；允许本地提交与推送特性分支。
-- [ ] M0 契约冻结与 golden 夹具（进行中）：harness 成员从旧服务抓取 12 条路径响应，归一化后落 tests/fixtures/golden/，并自检 contract-diff。
-- [ ] M1 C++ 工程骨架与 CI（进行中）：builder 成员搭 cpp/ 的 CMake + vcpkg + MSVC 骨架与 win-build/win-test 批处理通道。
+- [x] (2026-11-29 02:50Z) M0 契约冻结与 golden 夹具：tests/fixtures/golden/ 27 个夹具文件，scripts/contract-diff.ps1 -Self 对旧版 1.0.2 实测 27 条用例全 PASS、contract diff: 0 differences。
+- [x] (2026-11-29 02:48Z) M1 工程骨架与构建通道：cpp/ CMake + vcpkg manifest + MSVC 20 骨架，scripts/win-build.bat / win-test.bat 可从 WSL 调用，commit 27df828，当时 ctest 10/10。
+- [x] (2026-11-29 02:50Z) M4a 素材转换：128 段 WebM 全转 WebP，文件名一一对应；体积 387.75MiB（7.38×），体积-画质扫描进行中。
+- [ ] M2 HTTP 宿主与领域模型（进行中）：host 的 stores/assets/balance/pet_services 已编译通过，router/http_host/host_app 与 StartHost 入口待落地；app 侧已加 DSH_HAVE_HOST 开关，等入口出现即接线。
+- [ ] M3 DComp 宠物窗（进行中，spike 已通过）：docs/spikes/dcomp-spike.md 记录双屏 150% DPI、逐点穿透、置顶 3935ms 恢复、focus_steal=0、alpha 预乘违规 0；正式 OverlayWindow 与 tests/platform 已编译，待修一条命中盒断言后提交。
+- [ ] M4b 解码与帧调度（进行中）：AnimDecoder/帧环/状态机；overlay 成员负责把帧合成到窗口画布并叠加气泡/菜单。
+- [ ] M5 宠物行为（进行中）：behavior 成员在移植 src/shared/physics.ts + displays.ts 与 28 条旧用例。
+- [ ] M6 原生控件 UI（进行中）：ui 成员在写设置窗/聊天窗/托盘 + backend.h 抽象；overlay 成员在写宠物层气泡与浮动菜单。
+- [ ] M7 系统集成（进行中）：builder 在写 cpp/src/system（自启/Toast 能力 spike/更新检查/崩溃 dump/退出 hook），当前 tests/system 有 1 条 crash-dump 端到端用例通过。
 - [ ] M2 HTTP 宿主与领域模型（未开始）。
 - [ ] M3 DComp 宠物窗 spike 与正式实现（未开始）。
 - [ ] M4 WebP 动画管线（未开始）。
@@ -30,11 +37,23 @@
 
 ## Surprises & Discoveries
 
+Observation: D2D 不能在 DComp 合成交换链的后台缓冲上直接建目标位图，得走「D2D 画布纹理 + CopyResource」。
+Evidence: compositor 的 spike 里对该路径建 ID2D1DeviceContext 目标失败，改为先画到独立画布纹理再 CopyResource 到后台缓冲；代价是每帧一次全幅 blit（1387×1115 时实测最差帧 11–14ms，仍远低于 50ms 线）。
+
+Observation: 动态 WebP 的体积远大于 WebM，实测 7.38 倍而不是计划假设的 1.5–3 倍。
+Evidence: 128 段素材 q75（有损帧 + 无损 ALPH）合计 387.75MiB，源 WebM 52.51MiB；单段中位 7.20 倍。原因是 VP9 有帧间预测而 WebP 动画每帧都是独立的 VP8 关键帧，这是格式差异而非参数没调好；解码内存不受影响（中位素材约 8MiB/宠）。
+
 Observation: 构建通道只能从 WSL 经 cmd.exe 调 Windows 侧工具，WSL 的 /tmp 也不可靠。
 Evidence: /mnt/c/Windows/System32/cmd.exe /c 调 vcvars64.bat 加 cl 可编译 C++20（输出 hello-msvc）；cmake 在 D:\Program Files\CMake\bin（4.5.1），vcpkg 在 D:\vcpkg（2026-10-29 版），MSVC 14.44.35207，SDK 10.0.26100.0；写在 /tmp 的临时工程在后续调用里消失。
 
 Observation: 机器上没有 clang-format，VS2022 也没装 LLVM 组件。
 Evidence: which clang-format 与 VS 目录下 find clang-format.exe 均为空；需要经 uv（0.13.8 已就位）或 LLVM 官方二进制补，两者都只能算开发期工具。
+
+Observation: Catch2 的中文 TEST_CASE 名在 catch_discover_tests + CP936 控制台下会乱码成 “No test cases matched”，表现为整组用例全红。
+Evidence: compositor 的 tests/platform 22 条中文名用例在 win-test.bat 里全红，改成 ASCII 名后恢复；根因是 CTest 通过命令行传测试名，编码走控制台代码页。
+
+Observation: 仓库原有 .gitattributes 强制 eol=lf 会让 .bat 在 cmd 里读标签出错。
+Evidence: builder 把 *.bat/*.cmd 改为 eol=crlf 后 goto/标签恢复正常；这是构建通道必需的一行例外。
 
 Observation: WinUI 3 没有真正的一等公民透明窗，XAML 合成与 WS_EX_LAYERED 不兼容。
 Evidence: 微软 microsoft-ui-reactor 的 windowing-advanced 文档把 True transparent XAML window 列为无法提供，并警告 layered 会绕过 WinUI 合成路径。
@@ -116,6 +135,14 @@ Decision: 产品与仓库脚本不得依赖 Python；确有需要时只用 uv �
 Rationale: 用户明确要求成品项目不使用 Python；构建与运行链路已由 CMake/MSVC、PowerShell、Node 覆盖，引入 Python 只会多一层部署依赖。
 Date/Author: 2026-11-29/lead
 
+Decision: PUT /config 的保存白名单包含 font 与 sleepAfterSec（除 openapi 列出的字段之外），以旧实现 src/core/config.ts 的 saveUserConfig 为准。
+Rationale: openapi 的 SaveConfigRequest schema 不完整——它只列了 pets/whisperImageEnabled/chatImageEnabled/confineToScreen/chatMemoryRounds/chatImageLimit，而旧实现第 727–767 行还会校验并写入 sleepAfterSec、physics、font、whisperModel、chatModel；设置页的「行为」「外观与字体」两区正是写前两者。若按 schema 收敛，用户改字号/睡眠时间会在保存时被静默丢弃。协议文件不改，差异记在这里。
+Date/Author: 2026-11-29/lead
+
+Decision: C++ 测试用例名一律 ASCII（中文说明放注释/tag），.bat/.cmd 保持 CRLF。
+Rationale: 前者避免 CP936 argv 下的 catch_discover_tests 乱码全红，后者是 cmd 解析 goto/标签的前提；两条都是构建通道的硬约束，写在这里免得后来者重新踩。
+Date/Author: 2026-11-29/lead
+
 Decision: 数据根 = 可执行文件同级的 data/（先做写探测），写不进去才回落到 %APPDATA%\dsh-petNG；桌宠数据在 <数据根>/dsh-pet-ng/。
 Rationale: 旧版 src/main/index.ts 的 resolveDataRoot 就是这么做的——打包版与 per-user 安装版都把数据放在 <exe 目录>/data，便携版“拷走即迁移、卸载即删干净”靠的就是这条；写探测是为了装在只读位置时仍能启动。EXECPLAN 里“安装版在 %LOCALAPPDATA%”指的是 per-user 安装目录本身在 %LOCALAPPDATA%\Programs 下，数据仍跟着 exe 走。
 Date/Author: 2026-11-29/lead
@@ -192,10 +219,15 @@ M9 验收与清理。跑完整回归、性能基准和契约差分；补 README�
 
 所有命令在 /mnt/d/dsh-pet-standalone-cpp（WSL）或 D:\dsh-pet-standalone-cpp（Windows）执行。M0 抓取夹具需要在 Windows 桌面会话里启动旧应用。
 
-    cd /mnt/d/dsh-pet-standalone-cpp
-    cmake --preset windows-x64
-    cmake --build --preset windows-x64
-    ctest --preset windows-x64 --output-on-failure
+    # preset 定义在 cpp/CMakePresets.json，所以二选一：用封装脚本，或先 cd cpp
+    /mnt/c/Windows/System32/cmd.exe /c "D:\dsh-pet-standalone-cpp\scripts\win-build.bat"
+    /mnt/c/Windows/System32/cmd.exe /c "D:\dsh-pet-standalone-cpp\scripts\win-test.bat"
+
+    # 等价的手工写法（在 cpp/ 目录内）
+    cd /mnt/d/dsh-pet-standalone-cpp/cpp
+    "D:/Program Files/CMake/bin/cmake.exe" --preset windows-x64
+    "D:/Program Files/CMake/bin/cmake.exe" --build --preset windows-x64
+    "D:/Program Files/CMake/bin/ctest.exe" --preset windows-x64 --output-on-failure
 
 预期输出：配置阶段找到 MSVC 与 vcpkg 依赖；构建输出 dsh-pet-ng.exe；ctest 全部通过。
 
