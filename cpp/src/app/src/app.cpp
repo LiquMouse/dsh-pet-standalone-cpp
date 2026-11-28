@@ -118,24 +118,6 @@ int Run(HINSTANCE instance, const AppOptions& options) {
         return 2;
     }
 
-    // 首次启动接管旧版数据：候选是旧安装目录 / %APPDATA% / ~/.dsh 三处，只复制不移动。
-    {
-        std::vector<LegacyDir> candidates;
-        const auto app_data = dsh::common::EnvironmentVariableUtf8(L"APPDATA");
-        candidates = LegacyDataDirs(
-            dsh::common::ExecutableDirectory(),
-            app_data.has_value() ? dsh::common::PathFromUtf8(*app_data) : std::filesystem::path(),
-            dsh::common::UserProfileDirectory());
-        const MigrationResult migration = MigrateLegacyData(data_root.petDataDirectory, candidates);
-        if (migration.migrated) {
-            dsh::common::log::DebugPrint(dsh::common::WideFromUtf8(
-                "dsh-pet-ng: migrated legacy data from " + dsh::common::PathToUtf8(migration.source)));
-        } else if (!migration.error.empty()) {
-            dsh::common::log::DebugPrint(dsh::common::WideFromUtf8(
-                "dsh-pet-ng: legacy data migration failed: " + migration.error));
-        }
-    }
-
     dsh::common::log::LogOptions log_options;
     log_options.directory = data_root.petDataDirectory;
     std::string log_error;
@@ -162,6 +144,30 @@ int Run(HINSTANCE instance, const AppOptions& options) {
     for (const std::string& warning : options.warnings) {
         DSH_LOG_WARN("{}", warning);
     }
+    // 首次启动接管旧版数据：候选是旧安装目录 / %APPDATA% / ~/.dsh 三处，只复制不移动。
+    // 放在日志初始化之后：日志已存在不算用户数据（DirectoryHasUserData 会忽略 app.log），
+    // 但这样“到底迁没迁、从哪迁的”能留下证据。
+    {
+        std::vector<LegacyDir> candidates;
+        const auto app_data = dsh::common::EnvironmentVariableUtf8(L"APPDATA");
+        candidates = LegacyDataDirs(
+            dsh::common::ExecutableDirectory(),
+            app_data.has_value() ? dsh::common::PathFromUtf8(*app_data) : std::filesystem::path(),
+            dsh::common::UserProfileDirectory());
+        for (const LegacyDir& candidate : candidates) {
+            std::error_code exists_error;
+            const bool exists = std::filesystem::is_directory(candidate.path, exists_error) && !exists_error;
+            DSH_LOG_INFO("legacy data candidate {}: {} ({})", candidate.label,
+                         dsh::common::PathToUtf8(candidate.path), exists ? "exists" : "absent");
+        }
+        const MigrationResult migration = MigrateLegacyData(data_root.petDataDirectory, candidates);
+        if (migration.migrated) {
+            DSH_LOG_INFO("migrated legacy data from {}", dsh::common::PathToUtf8(migration.source));
+        } else if (!migration.error.empty()) {
+            DSH_LOG_WARN("legacy data migration failed: {}", migration.error);
+        }
+    }
+
     DSH_LOG_INFO("data root: kind={} dsh_home={} pet_data={}", dsh::common::DataRootKindName(data_root.kind),
                  dsh::common::PathToUtf8(data_root.dshHome),
                  dsh::common::PathToUtf8(data_root.petDataDirectory));
