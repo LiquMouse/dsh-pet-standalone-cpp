@@ -1,0 +1,15 @@
+// 由 cpp/CMakeLists.txt 的 configure_file 生成，不要手改，也不要提交。
+// 注意：这是 CMake 模板而不是 C++ 源文件，clang-format 不要处理（.h.in 已从格式检查排除）。
+#pragma once
+
+#define DSH_PET_NG_VERSION_STRING "@PROJECT_VERSION@"
+#define DSH_PET_NG_VERSION_MAJOR @PROJECT_VERSION_MAJOR@
+#define DSH_PET_NG_VERSION_MINOR @PROJECT_VERSION_MINOR@
+#define DSH_PET_NG_VERSION_PATCH @PROJECT_VERSION_PATCH@
+
+// git 短 hash（配置时抓取；没有 git 仓库时为 "unknown"）。
+#define DSH_PET_NG_GIT_REV "@DSH_PET_NG_GIT_REV@"
+
+// 多配置生成器（VS）下 CMAKE_BUILD_TYPE 为空，真实配置由 DSH_PET_NG_CONFIG_NAME
+// 编译定义（$<CONFIG>）注入；单配置生成器退回这里的值。
+#define DSH_PET_NG_BUILD_TYPE "@CMAKE_BUILD_TYPE@"

@@ -1,0 +1,39 @@
+# clang-format 配置（M1 骨架统一风格）
+# 与 legacy docs/legacy/AGENTS-electron-1.0.2.md 的 JS 风格无关：C++ 侧以可读性优先。
+# 仅开发期检查工具；CI 使用 uv 安装的 clang-format（非产品依赖）。
+BasedOnStyle: Google
+Language: Cpp
+Standard: c++20
+ColumnLimit: 110
+IndentWidth: 4
+TabWidth: 4
+UseTab: Never
+AccessModifierOffset: -4
+AlignAfterOpenBracket: Align
+AlignOperands: Align
+AllowShortFunctionsOnASingleLine: Empty
+AllowShortIfStatementsOnASingleLine: Never
+AllowShortLoopsOnASingleLine: false
+AlwaysBreakTemplateDeclarations: Yes
+BreakBeforeBraces: Attach
+DerivePointerAlignment: false
+PointerAlignment: Left
+ReferenceAlignment: Left
+IncludeBlocks: Regroup
+# include 分组：windows.h -> 标准库 -> 第三方（spdlog/...）-> 本项目 dsh/... -> 其他引号头
+IncludeCategories:
+  - Regex: '^<windows\.h>$'
+    Priority: 0
+  - Regex: '^<[a-z_0-9]+(\.h)?>$'
+    Priority: 1
+  - Regex: '^<.*>$'
+    Priority: 2
+  - Regex: '^"dsh/'
+    Priority: 3
+  - Regex: '^".*"$'
+    Priority: 4
+  - Regex: '.*'
+    Priority: 5
+SortIncludes: CaseSensitive
+NamespaceIndentation: None
+SpacesBeforeTrailingComments: 2

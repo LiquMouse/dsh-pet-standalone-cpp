@@ -1,0 +1,15 @@
+{
+  "name": "dsh-pet-ng",
+  "version-string": "2.0.0",
+  "description": "Native Win32 rewrite of the dsh-pet-ng desktop pet.",
+  "dependencies": [
+    "libwebp",
+    {
+      "name": "cpp-httplib",
+      "default-features": false
+    },
+    "nlohmann-json",
+    "spdlog",
+    "catch2"
+  ]
+}

@@ -1,0 +1,31 @@
+#pragma once
+
+#include <cstdint>
+#include <filesystem>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace dsh::app {
+
+// 默认本地 HTTP 端口（M1 只记录，不起服务；M2 由 host 模块使用）。
+inline constexpr std::uint16_t kDefaultPort = 7340;
+
+struct AppOptions {
+    std::uint16_t port = kDefaultPort;
+    // --data-dir：覆盖 DSH_HOME 数据根；桌宠数据落在 <dataRoot>/dsh-pet-ng。
+    std::optional<std::filesystem::path> dataRoot;
+    bool showVersion = false;
+    bool showHelp = false;
+    // 无法识别或非法但可忽略的参数（UTF-8），启动后写进日志。
+    std::vector<std::string> warnings;
+};
+
+// arguments 不含 argv[0]。
+AppOptions ParseCommandLine(const std::vector<std::wstring>& arguments);
+
+// --version 的输出首行固定是 "dsh-pet-ng <version> ..."，CTest 依赖它。
+std::string FormatVersionText();
+std::string UsageText();
+
+}  // namespace dsh::app

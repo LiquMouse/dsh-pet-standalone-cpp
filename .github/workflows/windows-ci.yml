@@ -1,0 +1,98 @@
+name: windows-ci
+
+# C++ 骨架的 Windows 构建通道。Electron 旧版的 workflow 仍留在 build.yml，
+# 两者互不影响；M9 删除 legacy 时再统一。
+on:
+  push:
+    branches: [refactor/rewrite-to-cpp, main]
+    paths:
+      - 'cpp/**'
+      - 'scripts/win-build.bat'
+      - 'scripts/win-test.bat'
+      - '.github/workflows/windows-ci.yml'
+  pull_request:
+    paths:
+      - 'cpp/**'
+      - 'scripts/win-build.bat'
+      - 'scripts/win-test.bat'
+      - '.github/workflows/windows-ci.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    env:
+      # GitHub 的 Windows runner 自带 vcpkg 检出。
+      VCPKG_ROOT: C:\vcpkg
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache vcpkg installed tree
+        uses: actions/cache@v4
+        with:
+          path: build/windows-x64/vcpkg_installed
+          key: vcpkg-${{ runner.os }}-x64-${{ hashFiles('cpp/vcpkg.json') }}
+          restore-keys: |
+            vcpkg-${{ runner.os }}-x64-
+
+      - name: Configure and build (Debug)
+        run: scripts\win-build.bat Debug
+
+      - name: Run CTest (Debug)
+        run: scripts\win-test.bat Debug
+
+      - name: Configure and build (Release)
+        run: scripts\win-build.bat Release
+
+      - name: Run CTest (Release)
+        run: scripts\win-test.bat Release
+
+      # 仅开发期检查：clang-format 不是产品依赖，也不进入任何交付物。
+      # 拿不到 clang-format 时打印原因并跳过，绝不伪造成功。
+      - name: clang-format check (dev-only tool)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+
+          function Resolve-ClangFormat {
+            $existing = Get-Command clang-format -ErrorAction SilentlyContinue
+            if ($existing) { return $existing.Source }
+            if (-not (Get-Command uv -ErrorAction SilentlyContinue)) { return $null }
+            Write-Host 'clang-format missing; installing the dev-only tool with uv (not a product dependency).'
+            & uv tool install 'clang-format==23.1.5'
+            $bin = Join-Path $env:USERPROFILE '.local\bin'
+            if (Test-Path $bin) { $env:PATH = "$bin;$env:PATH" }
+            $installed = Get-Command clang-format -ErrorAction SilentlyContinue
+            if ($installed) { return $installed.Source }
+            return $null
+          }
+
+          $clangFormat = Resolve-ClangFormat
+          if (-not $clangFormat) {
+            Write-Host '::warning::clang-format unavailable (no LLVM install and uv install failed); skipping the format check instead of faking success.'
+            exit 0
+          }
+
+          & $clangFormat --version
+          # 只检查真正的 C++ 源；*.h.in 是 CMake 模板（`@VAR@` 会被 clang-format 改写）。
+          $files = @(Get-ChildItem -Path cpp -Recurse -File -Include *.h,*.cpp |
+            Where-Object { $_.FullName -notmatch '\\build\\' } |
+            ForEach-Object { $_.FullName })
+          if ($files.Count -eq 0) {
+            Write-Host '::warning::no C++ sources found for the format check.'
+            exit 0
+          }
+
+          $failed = $false
+          foreach ($file in $files) {
+            & $clangFormat --dry-run --Werror --style=file $file
+            if ($LASTEXITCODE -ne 0) {
+              Write-Host "::error file=$file::clang-format reported formatting differences"
+              $failed = $true
+            }
+          }
+          if ($failed) { exit 1 }
+          Write-Host "clang-format check passed for $($files.Count) files."

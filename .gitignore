@@ -52,3 +52,15 @@ desktop.ini
 
 # ── 本地工作记录（AI 协作工具的会话/记忆，不入库）──
 .workbuddy-ai/
+
+# ── C++ 骨架（M1）：CMake/vcpkg/CTest 产物全部可再生，不入库 ──
+/build/windows-x64/
+/cpp/build/
+/build/vcpkg_installed/
+out/build/
+
+# ── 本地临时目录（编译日志、手工验收截图、uv 临时 venv 等，不入库）──
+.scratch/
+.tools-venv/
+.uv-venv/
+venv/
