@@ -21,11 +21,14 @@
 - [x] (2026-11-29 02:48Z) M1 工程骨架与构建通道：cpp/ CMake + vcpkg manifest + MSVC 20 骨架，scripts/win-build.bat / win-test.bat 可从 WSL 调用，commit 27df828，当时 ctest 10/10。
 - [x] (2026-11-29 02:50Z) M4a 素材转换：128 段 WebM 全转 WebP，文件名一一对应；体积 387.75MiB（7.38×），体积-画质扫描进行中。
 - [ ] M2 HTTP 宿主与领域模型（进行中）：host 的 stores/assets/balance/pet_services 已编译通过，router/http_host/host_app 与 StartHost 入口待落地；app 侧已加 DSH_HAVE_HOST 开关，等入口出现即接线。
-- [ ] M3 DComp 宠物窗（进行中，spike 已通过）：docs/spikes/dcomp-spike.md 记录双屏 150% DPI、逐点穿透、置顶 3935ms 恢复、focus_steal=0、alpha 预乘违规 0；正式 OverlayWindow 与 tests/platform 已编译，待修一条命中盒断言后提交。
-- [ ] M4b 解码与帧调度（进行中）：AnimDecoder/帧环/状态机；overlay 成员负责把帧合成到窗口画布并叠加气泡/菜单。
-- [ ] M5 宠物行为（进行中）：behavior 成员在移植 src/shared/physics.ts + displays.ts 与 28 条旧用例。
-- [ ] M6 原生控件 UI（进行中）：ui 成员在写设置窗/聊天窗/托盘 + backend.h 抽象；overlay 成员在写宠物层气泡与浮动菜单。
-- [ ] M7 系统集成（进行中）：builder 在写 cpp/src/system（自启/Toast 能力 spike/更新检查/崩溃 dump/退出 hook），当前 tests/system 有 1 条 crash-dump 端到端用例通过。
+- [x] (2026-11-29 03:26Z) M3 DComp 宠物窗：commit 5c76ff1，OverlayWindow/HitTester/TopmostWatchdog + 23 条 platform 用例全绿；app 已用它按配置建窗（main[972,100 924x744]，exStyle 0x08200088，Present=1）。spike 报告见 docs/spikes/dcomp-spike.md。
+- [x] (2026-11-29 04:57Z) M4b 解码与帧调度：commit 85477d3，22 用例/3067 断言；按时间戳出帧、零拷贝、播完释放；实测待机 worst 13ms/first 2ms/RSS 7.4MiB、四宠 19ms/13.2MiB、空闲 CPU 0.000%；放烟花最大素材安静 46ms、负载下有 >50ms 离群尖峰（未达标，已记录原因与复测计划）。
+- [x] (2026-11-29 04:57Z) M4 集成：app 把 AnimDecoder → FrameComposer → OverlayWindow 串起来，桌面上出现带逐像素 alpha 的动画鲸娘（证据 docs/acceptance/2026-11-29/m4-animated-pet-over-desktop.png，两次截图 MD5 不同证明在动）。
+- [x] (2026-11-29 03:21Z) M5 宠物行为：commit d49667c/d5949c5，behavior 模块 94 条用例全绿；旧版 TS 金标（node 直跑 legacy src/shared）对齐到 1e-9，docs/behavior-port.md 有逐条对照。
+- [x] (2026-11-29 05:09Z) M6 宠物层表现：状态 → 表现链路打通——`/state` 的 pets.<id>.say 写进 DWrite 气泡、pets.<id>.anim 点播、sections.workStatus 切 events.workStatus 档位动画；证据 docs/acceptance/2026-11-29/m6-bubble-and-workstatus.png（气泡显示“主人，测试气泡来了”，宠物切到“敲代码”档）。
+- [x] (2026-11-29 06:17Z) M6 原生控件 UI：ui 交付设置窗/聊天窗/托盘（commit ff917a9，22 用例），app 用 HostSettingsBackend/HostChatBackend/HostTrayBackend 适配器全部接通（commit 584c91c）；设置窗读到 host 配置 5353 字节、聊天窗载入 memory 历史、托盘安装成功；IME/Tab/高对比度三项由 ui 在真实桌面验收（docs/ui-acceptance-assets/）。
+- [ ] M4b/M6 性能验收（进行中）：docs/spikes/app-perf.md 记录全链路实测——首帧 15ms ✓、最差帧 16–47ms ✓、私有工作集 33.2MiB ✓；**空闲 CPU 8.6–9.1% 未达标**（已排除 Present 频率因素，下轮定位），四宠内存未测。
+- [x] (2026-11-29 03:31Z) M7 系统集成（模块层）：commit c131015，cpp/src/system 自启/Toast/更新检查/崩溃 dump/退出 hook，21 条用例；真实 HKCU 写入与 AV→dump 端到端通过。app 已接 InstallCrashHandler 与 ShutdownHooks；/shutdown 触发退出仍需 host 回调（已交 protocol-b）。
 - [ ] M2 HTTP 宿主与领域模型（未开始）。
 - [ ] M3 DComp 宠物窗 spike 与正式实现（未开始）。
 - [ ] M4 WebP 动画管线（未开始）。
@@ -36,6 +39,12 @@
 - [ ] M9 验收与清理（未开始）。
 
 ## Surprises & Discoveries
+
+Observation: POST /shutdown 只停监听不会让进程退出——app 的消息循环没人叫停。
+Evidence: 实测 exe 返回 {"ok":true,"stopping":true} 后进程仍存活，app.log 里没有退出记录；需要 host 在 /shutdown 末尾回调 request_exit，再由 app PostQuitMessage 走 ShutdownHooks。
+
+Observation: 多个成员共用同一个 build 树时，DSH_SKIP_MODULES 缓存变量会互相污染（有人为跳过半成品模块设过 pet，之后所有人都在跳）。
+Evidence: builder 与 behavior 都报告过；对策是完整构建用 scripts\win-build.bat fresh，需要跳模块时各自用 -B build/partial-<名字>。
 
 Observation: D2D 不能在 DComp 合成交换链的后台缓冲上直接建目标位图，得走「D2D 画布纹理 + CopyResource」。
 Evidence: compositor 的 spike 里对该路径建 ID2D1DeviceContext 目标失败，改为先画到独立画布纹理再 CopyResource 到后台缓冲；代价是每帧一次全幅 blit（1387×1115 时实测最差帧 11–14ms，仍远低于 50ms 线）。
