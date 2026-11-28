@@ -1,4 +1,11 @@
 # 应用入口：win32 GUI 子系统（wWinMain）。M1 只做参数、数据目录、日志、单实例与生命周期骨架。
+# 可单测的纯逻辑（窗口几何/布局）单独成库：exe 与 tests/app 都链接它，测试不需要拉起整个应用。
+add_library(dsh_app_core STATIC
+    src/pet_layout.cpp)
+target_include_directories(dsh_app_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_link_libraries(dsh_app_core PUBLIC dsh_project dsh_platform)
+dsh_apply_warnings(dsh_app_core)
+
 add_executable(dsh-pet-ng WIN32
     src/main.cpp
     src/app.cpp
@@ -11,6 +18,7 @@ endif()
 
 target_link_libraries(dsh-pet-ng PRIVATE
     dsh_project
+    dsh_app_core
     ${DSH_MODULE_TARGETS}
     shell32   # CommandLineToArgvW
 )
@@ -23,6 +31,10 @@ dsh_apply_warnings(dsh-pet-ng)
 # host 模块由 protocol 成员实现，它的可启动入口 host_app.hpp 是集成开关：
 # 头文件出现之前 app 仍能单独构建（M1 行为），出现后自动接线（M2 集成），
 # 这样两名成员不会因为“谁先提交”互相卡住。
+if(DSH_BUILD_TESTS AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../../tests/app/CMakeLists.txt")
+    add_subdirectory(../../tests/app ${CMAKE_BINARY_DIR}/tests/app)
+endif()
+
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../host/host_app.hpp")
     target_compile_definitions(dsh-pet-ng PRIVATE DSH_HAVE_HOST=1)
     message(STATUS "app: host integration enabled (host_app.hpp found)")
