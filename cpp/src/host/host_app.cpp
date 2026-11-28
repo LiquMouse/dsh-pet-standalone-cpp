@@ -379,4 +379,43 @@ bool ChatWithPet(const std::string& petId, std::string_view text, std::string* e
   return ok;
 }
 
+bool PlayAnimation(const std::string& petId, std::string_view name, std::string* error) {
+  const std::shared_ptr<HostRuntime> runtime = AcquireRuntime();
+  Json payload = Json::object();
+  payload["name"] = std::string(name);
+  const RouteResult result =
+      CallHost(runtime, HostUrl("/anim?pet=" + PercentEncodeQueryValue(petId)), "POST", payload.dump());
+  bool ok = false;
+  if (IsHttpOk(result) && result.obj.is_object()) {
+    const auto it = result.obj.find("ok");
+    ok = it != result.obj.end() && it->is_boolean() && it->get<bool>();
+  }
+  AssignError(error, ok ? std::string() : ResponseText(result));
+  return ok;
+}
+
+bool ReloadDesktop(std::string* error) {
+  const std::shared_ptr<HostRuntime> runtime = AcquireRuntime();
+  const RouteResult result = CallHost(runtime, HostUrl("/reload"), "POST");
+  bool ok = false;
+  if (IsHttpOk(result) && result.obj.is_object()) {
+    const auto it = result.obj.find("reloading");
+    ok = it != result.obj.end() && it->is_boolean() && it->get<bool>();
+  }
+  AssignError(error, ok ? std::string() : ResponseText(result));
+  return ok;
+}
+
+bool SetPetDisplay(const std::string& petId, std::string_view display, std::string* error) {
+  const std::shared_ptr<HostRuntime> runtime = AcquireRuntime();
+  Json payload = Json::object();
+  payload["id"] = petId;
+  payload["display"] = std::string(display);
+  const RouteResult result = CallHost(runtime, HostUrl("/pet-display"), "POST", payload.dump());
+  // 成功响应是保存后的成品聚合（200 + JSON 对象）；400/404 的 {"error":...} 原样进 *error。
+  const bool ok = IsHttpOk(result) && result.obj.is_object();
+  AssignError(error, ok ? std::string() : ResponseText(result));
+  return ok;
+}
+
 }  // namespace dsh::host

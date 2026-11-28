@@ -57,5 +57,11 @@ bool SaveConfigJson(std::string_view body, bool force, std::string* error);
 bool SyncConfigFromDefault(std::string* error);
 // POST /dsh-pet-ng-7340/chat?pet=<id>。生成失败（无凭证等）返回 false，*error 是响应体原文。
 bool ChatWithPet(const std::string& petId, std::string_view text, std::string* error);
+// POST /dsh-pet-ng-7340/anim?pet=<id>（动画名必须在配置的动画池内）。失败口径同上。
+bool PlayAnimation(const std::string& petId, std::string_view name, std::string* error);
+// POST /dsh-pet-ng-7340/reload（同步触发一次桌面重建后立刻返回；true = 已受理）。
+bool ReloadDesktop(std::string* error);
+// POST /dsh-pet-ng-7340/pet-display（display 必须是 web/desktop/both/none）。
+bool SetPetDisplay(const std::string& petId, std::string_view display, std::string* error);
 
 }  // namespace dsh::host

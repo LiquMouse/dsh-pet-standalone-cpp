@@ -26,7 +26,10 @@ using dsh::host::GetStateJson;
 using dsh::host::HostHandle;
 using dsh::host::HostStartOptions;
 using dsh::host::Json;
+using dsh::host::PlayAnimation;
+using dsh::host::ReloadDesktop;
 using dsh::host::SaveConfigJson;
+using dsh::host::SetPetDisplay;
 using dsh::host::StartHost;
 using dsh::host::StopHost;
 using dsh::host::SyncConfigFromDefault;
@@ -220,6 +223,55 @@ TEST_CASE("host_app_inprocess_accessors_and_request_exit", "[host_app]") {
   // 未启动时访问器不崩，返回空串 / false
   REQUIRE(GetStateJson().empty());
   REQUIRE_FALSE(SaveConfigJson("{}", false, nullptr));
+}
+
+// 托盘「动作/重载」与设置窗「显示位置」直接调用的三个动作访问器
+TEST_CASE("host_app_pet_action_accessors", "[host_app]") {
+  TempDir dir;
+  const auto layout = MakeLayout(dir);
+  _putenv_s("DSH_PET_PACKAGE_ROOT", dsh::host::PathToUtf8(layout.packageRoot).c_str());
+
+  HostStartOptions options;
+  options.preferredPort = 0;
+  options.dataRoot = layout.dataRoot;
+  options.version = "2.0.0-hosttest";
+  const int port = StartForTest(options);
+  (void)port;
+
+  // 点播动画：从成品配置里取一个池内名字（配置是唯一来源，不写死夹具名）
+  const Json config = Json::parse(GetConfigJson());
+  const std::string animation = config.at("main").at("animations").at("idle").at(0).get<std::string>();
+  REQUIRE_FALSE(animation.empty());
+  std::string error;
+  REQUIRE(PlayAnimation("main", animation, &error));
+  REQUIRE(error.empty());
+  REQUIRE(Json::parse(GetStateJson()).at("pets").at("main").at("anim").at("data").at("name").get<std::string>() ==
+          animation);
+
+  REQUIRE_FALSE(PlayAnimation("main", "不存在的动画", &error));
+  REQUIRE(error.find("unknown-animation") != std::string::npos);
+  REQUIRE_FALSE(PlayAnimation("nope", animation, &error));
+  REQUIRE(error.find("unknown-pet") != std::string::npos);
+
+  // 显示位置：合法值写回成品聚合，非法值 / 未知宠物各自 400/404 原文进 *error
+  REQUIRE(SetPetDisplay("main", "none", &error));
+  REQUIRE(error.empty());
+  REQUIRE(Json::parse(GetConfigJson()).at("main").at("pets").at(0).at("display").get<std::string>() == "none");
+  REQUIRE(SetPetDisplay("main", "both", &error));
+  REQUIRE_FALSE(SetPetDisplay("main", "bogus", &error));
+  REQUIRE(error.find("invalid display: bogus") != std::string::npos);
+  REQUIRE_FALSE(SetPetDisplay("nope", "none", &error));
+  REQUIRE(error.find("pet not found: nope") != std::string::npos);
+
+  // 重载：立刻受理（不等桌面重建）
+  REQUIRE(ReloadDesktop(&error));
+  REQUIRE(error.empty());
+
+  StopHost();
+  // 未启动时不崩，统一 false
+  REQUIRE_FALSE(PlayAnimation("main", animation, nullptr));
+  REQUIRE_FALSE(ReloadDesktop(nullptr));
+  REQUIRE_FALSE(SetPetDisplay("main", "none", nullptr));
 }
 
 }  // namespace
