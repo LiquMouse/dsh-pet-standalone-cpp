@@ -308,6 +308,31 @@ TEST_CASE("work_status_external_short_ttl_not_delayed_by_long_task", "[work_stat
   publisher.Dispose();
 }
 
+TEST_CASE("work_status_terminal_cleanup_after_keep_window", "[work_status][external]") {
+  // 终态（success/error）展示约 60s 后自动清掉该会话；活跃会话不受影响（旧版 TERMINAL_KEEP_MS）
+  WorkStatusPublisher publisher([](const Json&) {});
+  publisher.SetTerminalKeepMsForTest(150);
+
+  dsh::host::ExternalWorkStatusInput active;
+  active.sessionId = std::string("active");
+  active.state = WorkState::kWorking;
+  active.ttlSec = 0;
+  publisher.ApplyExternal(active);
+
+  dsh::host::ExternalWorkStatusInput terminal;
+  terminal.sessionId = std::string("terminal");
+  terminal.state = WorkState::kSuccess;
+  terminal.ttlSec = 0;
+  publisher.ApplyExternal(terminal);
+  REQUIRE(publisher.store().Has("terminal"));
+
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  REQUIRE_FALSE(publisher.store().Has("terminal"));
+  REQUIRE(publisher.store().Has("active"));
+  REQUIRE(*publisher.store().Snapshot().state == WorkState::kWorking);
+  publisher.Dispose();
+}
+
 TEST_CASE("work_status_external_heartbeat_reschedules_ttl", "[work_status][external]") {
   WorkStatusPublisher publisher([](const Json&) {});
   dsh::host::ExternalWorkStatusInput beat;

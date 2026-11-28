@@ -1,12 +1,17 @@
 #include "work_status_publisher.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <utility>
+#include <vector>
 
 #include "jsonc.hpp"
 
 namespace dsh::host {
 namespace {
+
+// 终态清理的扫描粒度：空闲时最多每 1s 醒一次（终态条目只在这条线程里按 updatedAt 老化）
+constexpr std::int64_t kTimerTickMs = 1000;
 
 std::string SnapshotKey(const WorkStatusSnapshot& snapshot) {
   std::string key;
@@ -31,6 +36,10 @@ WorkStatusPublisher::WorkStatusPublisher(std::function<void(const Json&)> writeS
 WorkStatusPublisher::~WorkStatusPublisher() { Dispose(); }
 
 void WorkStatusPublisher::Publish() {
+  // 终态条目也要靠定时线程老化清理：即使从来没有 TTL 任务，第一次发布时也要把线程拉起来。
+  EnsureTimerThread();
+  // 唤醒定时线程：可能刚写入终态条目，需要安排 60s 清理（每次状态写入后都会走到这里）
+  cv_.notify_all();
   const WorkStatusSnapshot snapshot = store_.Snapshot();
   const std::string key = SnapshotKey(snapshot);
   if (hasPublished_ && key == publishedKey_) return;
@@ -80,6 +89,20 @@ void WorkStatusPublisher::CancelTimer(const std::string& sessionId) {
   generationBySession_.erase(it);
 }
 
+void WorkStatusPublisher::StartTimerThreadLocked() {
+  if (started_ || stopping_) return;
+  started_ = true;
+  timerThread_ = std::thread([this] { TimerLoop(); });
+}
+
+void WorkStatusPublisher::EnsureTimerThread() {
+  {
+    std::lock_guard<std::mutex> lock(mutex_);
+    StartTimerThreadLocked();
+  }
+  cv_.notify_all();
+}
+
 void WorkStatusPublisher::ScheduleClear(const std::string& sessionId, int ttlSec) {
   std::lock_guard<std::mutex> lock(mutex_);
   const std::uint64_t generation = nextGeneration_++;
@@ -89,10 +112,7 @@ void WorkStatusPublisher::ScheduleClear(const std::string& sessionId, int ttlSec
   task.generation = generation;
   task.sessionId = sessionId;
   tasks_[generation] = std::move(task);
-  if (!started_) {
-    started_ = true;
-    timerThread_ = std::thread([this] { TimerLoop(); });
-  }
+  StartTimerThreadLocked();
   cv_.notify_all();
 }
 
@@ -104,36 +124,67 @@ void WorkStatusPublisher::ClearSession(const std::string& sessionId) {
 void WorkStatusPublisher::TimerLoop() {
   std::unique_lock<std::mutex> lock(mutex_);
   while (!stopping_) {
-    if (tasks_.empty()) {
-      cv_.wait(lock, [this] { return stopping_ || !tasks_.empty(); });
-      continue;
-    }
-    // 找最早到期的一个
-    auto earliest = tasks_.begin();
-    for (auto it = tasks_.begin(); it != tasks_.end(); ++it) {
-      if (it->second.due < earliest->second.due) earliest = it;
-    }
-    const std::int64_t due = earliest->second.due;
     const std::int64_t now = NowMillis();
-    if (due > now) {
-      // 这里必须用**不带谓词**的 wait_for：带谓词时 notify_all 只重查谓词，不会提前结束这一等，
-      // 于是刚排进来的 1 秒任务会被更早排进的 600 秒任务一直拖住（契约 TTL 用例卡死的根因）。
-      // 去掉谓词后任一 notify 都会唤醒，循环重算最早到期任务；spurious wakeup 也无害。
-      cv_.wait_for(lock, std::chrono::milliseconds(due - now));
+
+    // 1) 到期的 TTL：一次收集完，解锁后再写状态仓（别在持 publisher 锁时进 store/state 锁）
+    std::vector<std::string> dueSessions;
+    for (auto it = tasks_.begin(); it != tasks_.end();) {
+      if (it->second.due <= now) {
+        dueSessions.push_back(it->second.sessionId);
+        const auto bySession = generationBySession_.find(it->second.sessionId);
+        if (bySession != generationBySession_.end() && bySession->second == it->first) {
+          generationBySession_.erase(bySession);
+        }
+        it = tasks_.erase(it);
+      } else {
+        ++it;
+      }
+    }
+
+    // 2) 终态清理：success/error 条目展示满窗口（默认 60s，旧版 TERMINAL_KEEP_MS）后自动清掉，
+    //    否则陈旧完成态会一直浮在展示位上（旧版 notify-pipeline 的 scheduleTerminalCleanup）。
+    std::vector<std::string> terminalSessions;
+    bool hasTerminal = false;
+    std::int64_t nextWake = now + kTimerTickMs;
+    for (const SessionWorkEntry& entry : store_.Sessions()) {
+      if (!IsTerminalState(entry.state)) continue;
+      hasTerminal = true;
+      const std::int64_t dueAt = entry.updatedAt + terminalKeepMs_;
+      if (dueAt <= now) {
+        terminalSessions.push_back(entry.sessionId);
+      } else {
+        nextWake = std::min(nextWake, dueAt);
+      }
+    }
+
+    if (dueSessions.empty() && terminalSessions.empty()) {
+      if (tasks_.empty() && !hasTerminal) {
+        // 空闲：等 ScheduleClear / Publish 唤醒（终态写入后 Publish 会 notify）
+        cv_.wait(lock);
+        continue;
+      }
+      // 有 TTL 任务或终态条目：等到最近到期的时刻（终态到期时刻参与比较，清理不会拖过 keep 窗口）
+      for (const auto& [generation, task] : tasks_) nextWake = std::min(nextWake, task.due);
+      // 必须用不带谓词的 wait_for：带谓词时 notify_all 只重查谓词、不会提前结束这一等，
+      // 刚排进来的 1 秒任务会被更早排进的 600 秒任务拖住（契约 TTL 用例卡死的根因）。
+      cv_.wait_for(lock, std::chrono::milliseconds(std::max<std::int64_t>(1, nextWake - now)));
       if (stopping_) break;
       continue;
     }
-    const std::string sessionId = earliest->second.sessionId;
-    const std::uint64_t generation = earliest->first;
-    tasks_.erase(earliest);
-    const auto bySession = generationBySession_.find(sessionId);
-    if (bySession != generationBySession_.end() && bySession->second == generation) {
-      generationBySession_.erase(bySession);
-    }
+
     lock.unlock();
-    if (store_.Clear(sessionId)) Publish();
+    bool changed = false;
+    for (const std::string& sessionId : dueSessions) changed = store_.Clear(sessionId) || changed;
+    for (const std::string& sessionId : terminalSessions) changed = store_.Clear(sessionId) || changed;
+    if (changed) Publish();
     lock.lock();
   }
+}
+
+void WorkStatusPublisher::SetTerminalKeepMsForTest(std::int64_t keepMs) {
+  std::lock_guard<std::mutex> lock(mutex_);
+  terminalKeepMs_ = std::max<std::int64_t>(1, keepMs);
+  cv_.notify_all();
 }
 
 void WorkStatusPublisher::Dispose() {

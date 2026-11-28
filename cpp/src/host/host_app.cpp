@@ -1,8 +1,12 @@
 #include "host_app.hpp"
 
+#include <algorithm>
 #include <chrono>
+#include <condition_variable>
 #include <cstdlib>
+#include <deque>
 #include <functional>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <string_view>
@@ -46,7 +50,24 @@ struct HostRuntime {
   std::unique_ptr<PetRouter> router;
   std::unique_ptr<HttpHost> http;
   std::string version;
+  LogFn log = DefaultLogFn();
   std::chrono::steady_clock::time_point startedAt = std::chrono::steady_clock::now();
+
+  // 启动时立即刷一次余额的同一个动作；周期任务也复用它（参数 = 是否用户手动触发）。
+  std::function<void(bool)> refreshBalance;
+
+  // 周期任务（余额 / 碎碎念）：一条调度线程 + 一条生成工作线程。
+  // 碎碎念生成可能要几秒到几十秒，绝不能跑在调度拍上（旧版也是 void publishWhisper 不 await）。
+  std::thread scheduler;
+  std::mutex schedulerMutex;
+  std::condition_variable schedulerCv;
+  bool schedulerStopping = false;
+
+  std::thread whisperWorker;
+  std::mutex whisperMutex;
+  std::condition_variable whisperCv;
+  std::deque<std::string> whisperQueue;
+  bool whisperStopping = false;
 };
 
 std::mutex gMutex;
@@ -113,6 +134,128 @@ LogFn MakeLogFn(const HostStartOptions& options) {
   };
 }
 
+// ---- 周期任务（余额 / 碎碎念）----
+
+constexpr std::int64_t kSchedulerTickMs = 1000;
+constexpr std::int64_t kDefaultBalancePeriodSec = 1800;
+constexpr std::int64_t kDefaultWhisperPeriodSec = 300;
+
+// eventsRefreshSec.<key>：缺失/非法/<=0 一律回落默认值，最小 1s（旧版 arm(max(1000, sec*1000))）
+std::int64_t PeriodSecFrom(const Json& conf, const char* key, std::int64_t fallback) {
+  if (!conf.is_object()) return fallback;
+  const auto events = conf.find("eventsRefreshSec");
+  if (events == conf.end() || !events->is_object()) return fallback;
+  const auto value = events->find(key);
+  if (value == events->end() || !value->is_number()) return fallback;
+  const double sec = value->get<double>();
+  if (!(sec > 0)) return fallback;
+  const auto whole = static_cast<std::int64_t>(sec);
+  return whole < 1 ? 1 : whole;
+}
+
+void EnqueueWhisper(HostRuntime& runtime, const std::string& petId) {
+  std::lock_guard<std::mutex> lock(runtime.whisperMutex);
+  for (const std::string& queued : runtime.whisperQueue) {
+    if (queued == petId) return;  // 同一只宠物已在队列里：生成慢时不重复排队
+  }
+  runtime.whisperQueue.push_back(petId);
+  runtime.whisperCv.notify_one();
+}
+
+// 生成线程：串行执行排队的宠物，失败只记日志、绝不写 S（碎碎念契约）。
+void WhisperWorkerLoop(HostRuntime& runtime) {
+  std::unique_lock<std::mutex> lock(runtime.whisperMutex);
+  while (!runtime.whisperStopping) {
+    if (runtime.whisperQueue.empty()) {
+      runtime.whisperCv.wait(lock, [&runtime] {
+        return runtime.whisperStopping || !runtime.whisperQueue.empty();
+      });
+      continue;
+    }
+    const std::string petId = runtime.whisperQueue.front();
+    runtime.whisperQueue.pop_front();
+    lock.unlock();
+    if (runtime.services != nullptr) {
+      try {
+        runtime.services->PublishWhisper(petId);
+      } catch (const std::exception& error) {
+        if (runtime.log) {
+          runtime.log(LogLevel::kWarn, std::string("dsh-petNG: 碎碎念调度异常：") + error.what());
+        }
+      }
+    }
+    lock.lock();
+  }
+}
+
+// 调度线程：每拍重新读配置（按 configVersion 缓存成品聚合），与旧版「每次 tick 重读配置」同一语义。
+// 余额：有启用余额的宠物才查（启动那一拍已由 StartHost 立即写过一次）。
+// 碎碎念：每只开启 whisperEnabled 的宠物按自己条目的事件周期排一次生成。
+void SchedulerLoop(HostRuntime& runtime) {
+  std::int64_t nextBalanceDue = 0;
+  std::map<std::string, std::int64_t> lastWhisperAt;
+  std::string cachedVersion;
+  Json merged = Json::object();
+  bool configErrorLogged = false;
+  std::unique_lock<std::mutex> lock(runtime.schedulerMutex);
+  while (!runtime.schedulerStopping) {
+    lock.unlock();
+    const std::int64_t now = NowMillis();
+    try {
+      const std::string version = runtime.config->ConfigVersion();
+      if (version != cachedVersion || !merged.is_object()) {
+        merged = runtime.config->MergeAll();
+        cachedVersion = version;
+      }
+      configErrorLogged = false;
+    } catch (const std::exception& error) {
+      // 内置默认缺失/损坏：保持上一份可用配置继续调度，只记一次日志（别每秒刷屏）。
+      if (!configErrorLogged && runtime.log) {
+        runtime.log(LogLevel::kWarn, std::string("dsh-petNG: 周期任务读配置失败，本拍跳过：") + error.what());
+        configErrorLogged = true;
+      }
+    }
+    const std::vector<Json> pets = ConfigStore::FlattenPetList(merged);
+
+    const auto mainIt = merged.find("main");
+    const std::int64_t balanceSec =
+        PeriodSecFrom(mainIt != merged.end() ? *mainIt : Json::object(), "balance", kDefaultBalancePeriodSec);
+    if (nextBalanceDue == 0) nextBalanceDue = now + balanceSec * 1000;
+    bool balanceEnabled = false;
+    for (const Json& pet : pets) {
+      const auto flag = pet.find("balanceEnabled");
+      if (flag != pet.end() && flag->is_boolean() && flag->get<bool>()) {
+        balanceEnabled = true;
+        break;
+      }
+    }
+    if (balanceEnabled && now >= nextBalanceDue) {
+      if (runtime.refreshBalance) runtime.refreshBalance(false);
+      nextBalanceDue = now + balanceSec * 1000;
+    }
+
+    for (const Json& pet : pets) {
+      const auto idIt = pet.find("id");
+      if (idIt == pet.end() || !idIt->is_string()) continue;
+      const std::string petId = idIt->get<std::string>();
+      const auto enabled = pet.find("whisperEnabled");
+      if (enabled == pet.end() || !enabled->is_boolean() || !enabled->get<bool>()) continue;
+      const std::optional<FoundPet> found = ConfigStore::FindPetInstance(merged, petId);
+      const std::int64_t sec = found.has_value()
+                                   ? PeriodSecFrom(found->conf, "whisper", kDefaultWhisperPeriodSec)
+                                   : kDefaultWhisperPeriodSec;
+      const auto last = lastWhisperAt.find(petId);
+      const std::int64_t previous = last == lastWhisperAt.end() ? 0 : last->second;
+      if (now - previous < sec * 1000) continue;
+      lastWhisperAt[petId] = now;  // 先记账再入队：生成再慢也不会在同一周期里重复排队
+      EnqueueWhisper(runtime, petId);
+    }
+
+    lock.lock();
+    runtime.schedulerCv.wait_for(lock, std::chrono::milliseconds(kSchedulerTickMs));
+  }
+}
+
 }  // namespace
 
 std::variant<HostHandle, std::string> StartHost(const HostStartOptions& options) {
@@ -126,6 +269,7 @@ std::variant<HostHandle, std::string> StartHost(const HostStartOptions& options)
 
   auto runtime = std::make_shared<HostRuntime>();
   runtime->version = options.version;
+  runtime->log = log;
   runtime->startedAt = std::chrono::steady_clock::now();
   runtime->configPaths.defaultFile = packageRoot / L"assets" / L"config.jsonc";
   runtime->configPaths.userFile = petDataDir / L"main-config.jsonc";
@@ -180,6 +324,7 @@ std::variant<HostHandle, std::string> StartHost(const HostStartOptions& options)
     if (manual && result.is_object()) result["manual"] = true;
     runtimePtr->state->WriteSection(Section::kBalance, std::move(result));
   };
+  runtime->refreshBalance = refreshBalance;
   deps.refreshBalance = refreshBalance;
   deps.resolveActivePetId = [runtimePtr = runtime.get()] {
     try {
@@ -243,6 +388,11 @@ std::variant<HostHandle, std::string> StartHost(const HostStartOptions& options)
     return runtime->http->error();
   }
 
+  // 周期任务与 HTTP 服务同时开始：调度线程读配置缓存，碎碎念由独立工作线程串行生成。
+  // 线程只持有 runtime 裸指针，StopHost 会先把它们 join 掉再销毁 runtime。
+  runtime->scheduler = std::thread([runtimePtr = runtime.get()] { SchedulerLoop(*runtimePtr); });
+  runtime->whisperWorker = std::thread([runtimePtr = runtime.get()] { WhisperWorkerLoop(*runtimePtr); });
+
   HostHandle handle;
   handle.port = runtime->http->port();
   gRuntime = std::move(runtime);
@@ -253,6 +403,20 @@ void StopHost() {
   std::lock_guard<std::mutex> lock(gMutex);
   if (gRuntime == nullptr) return;
   if (gRuntime->http) gRuntime->http->Stop();
+  // 周期任务先停：调度线程最多正在一次余额查询（无凭证立即返回），
+  // 碎碎念工作线程可能正在生成（HTTP 超时上限 30s），停止时等它把手头这一句收尾。
+  {
+    std::lock_guard<std::mutex> schedulerLock(gRuntime->schedulerMutex);
+    gRuntime->schedulerStopping = true;
+  }
+  gRuntime->schedulerCv.notify_all();
+  if (gRuntime->scheduler.joinable()) gRuntime->scheduler.join();
+  {
+    std::lock_guard<std::mutex> whisperLock(gRuntime->whisperMutex);
+    gRuntime->whisperStopping = true;
+  }
+  gRuntime->whisperCv.notify_all();
+  if (gRuntime->whisperWorker.joinable()) gRuntime->whisperWorker.join();
   if (gRuntime->publisher) gRuntime->publisher->Dispose();
   gRuntime.reset();
 }

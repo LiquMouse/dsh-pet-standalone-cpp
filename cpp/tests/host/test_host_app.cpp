@@ -36,6 +36,7 @@ using dsh::host::SyncConfigFromDefault;
 using dsh::host::test::MakeLayout;
 using dsh::host::test::ReadTextFileOrThrow;
 using dsh::host::test::TempDir;
+using dsh::host::test::WriteTextFileOrThrow;
 
 namespace {
 
@@ -272,6 +273,61 @@ TEST_CASE("host_app_pet_action_accessors", "[host_app]") {
   REQUIRE_FALSE(PlayAnimation("main", animation, nullptr));
   REQUIRE_FALSE(ReloadDesktop(nullptr));
   REQUIRE_FALSE(SetPetDisplay("main", "none", nullptr));
+}
+
+// 周期任务：余额按 eventsRefreshSec.balance 刷新；碎碎念按 eventsRefreshSec.whisper 尝试生成
+TEST_CASE("host_app_periodic_timers", "[host_app]") {
+  TempDir dir;
+  const auto layout = MakeLayout(dir);
+  _putenv_s("DSH_PET_PACKAGE_ROOT", dsh::host::PathToUtf8(layout.packageRoot).c_str());
+  // 1 秒周期：几秒内就能观察到第二拍（默认 1800/300 在测试里等不起）
+  WriteTextFileOrThrow(layout.configPaths.userFile, R"({"eventsRefreshSec":{"balance":1,"whisper":1}})");
+
+  std::mutex logMutex;
+  std::vector<std::string> messages;
+  HostStartOptions options;
+  options.preferredPort = 0;
+  options.dataRoot = layout.dataRoot;
+  options.version = "2.0.0-hosttest";
+  options.log = [&](int, std::string_view message) {
+    std::lock_guard<std::mutex> lock(logMutex);
+    messages.emplace_back(std::string(message));
+  };
+  StartForTest(options);
+
+  const Json initial = Json::parse(GetStateJson());
+  const std::int64_t balanceCounter = initial.at("sections").at("balance").at("counter").get<std::int64_t>();
+  REQUIRE(initial.at("sections").at("balance").at("data").at("reason").get<std::string>() ==
+          "credential-missing");
+
+  // 余额周期：启动已写一次，1s 后应再写（counter 严格递增）
+  bool balanceAdvanced = false;
+  for (int attempt = 0; attempt < 80 && !balanceAdvanced; ++attempt) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    const Json state = Json::parse(GetStateJson());
+    balanceAdvanced =
+        state.at("sections").at("balance").at("counter").get<std::int64_t>() > balanceCounter;
+  }
+  REQUIRE(balanceAdvanced);
+
+  // 碎碎念周期：无凭证 → 走生成失败路径（记日志），且绝不写 pets.<id>.say
+  bool whisperAttempted = false;
+  for (int attempt = 0; attempt < 80 && !whisperAttempted; ++attempt) {
+    {
+      std::lock_guard<std::mutex> lock(logMutex);
+      for (const std::string& message : messages) {
+        if (message.find("碎碎念生成失败") != std::string::npos) {
+          whisperAttempted = true;
+          break;
+        }
+      }
+    }
+    if (!whisperAttempted) std::this_thread::sleep_for(std::chrono::milliseconds(100));
+  }
+  REQUIRE(whisperAttempted);
+  REQUIRE_FALSE(Json::parse(GetStateJson()).at("pets").contains("main"));
+
+  StopHost();
 }
 
 }  // namespace

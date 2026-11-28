@@ -37,8 +37,11 @@ class WorkStatusPublisher {
   // 外部状态灯：写入 / 清除
   void ApplyExternal(const ExternalWorkStatusInput& input);
 
-  // 清掉 TTL 定时器（退出时调用）
+  // 清掉 TTL 定时器与终态清理扫描（退出时调用）
   void Dispose();
+
+  // 测试钩子：终态展示窗口（默认 60s，旧版 TERMINAL_KEEP_MS）
+  void SetTerminalKeepMsForTest(std::int64_t keepMs);
 
  private:
   struct TimerTask {
@@ -47,6 +50,9 @@ class WorkStatusPublisher {
     std::string sessionId;
   };
 
+  // 定时线程按需启动（TTL 或终态清理任一需要时）；调用方需持有 mutex_ / 公开包装见下
+  void StartTimerThreadLocked();
+  void EnsureTimerThread();
   void ScheduleClear(const std::string& sessionId, int ttlSec);
   void CancelTimer(const std::string& sessionId);
   void ClearSession(const std::string& sessionId);
@@ -65,6 +71,8 @@ class WorkStatusPublisher {
   std::map<std::string, std::uint64_t> generationBySession_;
   std::map<std::uint64_t, TimerTask> tasks_;
   std::thread timerThread_;
+  // 终态展示窗口：success/error 条目保留约 60s 后自动清掉（旧版 TERMINAL_KEEP_MS）
+  std::int64_t terminalKeepMs_ = 60 * 1000;
 };
 
 }  // namespace dsh::host

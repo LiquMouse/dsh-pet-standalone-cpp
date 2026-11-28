@@ -103,6 +103,9 @@ class WorkStatusStore {
   // 当前展示条目（测试用）
   std::optional<SessionWorkEntry> Displayed() const;
 
+  // 全部会话条目的副本（按插入顺序；终态清理扫描用）
+  std::vector<SessionWorkEntry> Sessions() const;
+
  private:
   void Refresh();
 
@@ -117,7 +120,7 @@ class WorkStatusStore {
 
 struct ExternalWorkStatusInput {
   std::optional<std::string> sessionId;    // nullopt = 兼容旧客户端，落 kExternalStatusSession
-  std::optional<std::string> sessionName;  // nullopt = 保持 null（不编造前 8 位兜底名）
+  std::optional<std::string> sessionName;  // nullopt = 已有条目保持原名；新建条目用 id 前 8 码兜底
   std::optional<WorkState> state;          // nullopt = 清空指定会话
   std::optional<std::string> text;         // nullopt = 用配置里的档位文案
   int ttlSec = kExternalDefaultTtlSec;

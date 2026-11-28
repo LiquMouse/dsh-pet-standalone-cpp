@@ -216,6 +216,17 @@ std::optional<SessionWorkEntry> WorkStatusStore::Displayed() const {
   return it->second;
 }
 
+std::vector<SessionWorkEntry> WorkStatusStore::Sessions() const {
+  std::lock_guard<std::mutex> lock(mutex_);
+  std::vector<SessionWorkEntry> out;
+  out.reserve(order_.size());
+  for (const std::string& id : order_) {
+    const auto it = sessions_.find(id);
+    if (it != sessions_.end()) out.push_back(it->second);
+  }
+  return out;
+}
+
 void WorkStatusStore::Refresh() {
   // 展示选择：优先级最高者；同优先级取 updatedAt 更新者，再以 seq 决胜（再相同则保持先插入的）
   const SessionWorkEntry* best = nullptr;
