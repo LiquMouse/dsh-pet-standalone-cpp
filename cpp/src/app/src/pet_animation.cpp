@@ -1,9 +1,11 @@
 #include "dsh/app/pet_animation.h"
 
 #include <algorithm>
+#include <cstdlib>
 #include <random>
 
 #include "dsh/common/log.h"
+#include "dsh/common/paths.h"
 #include "dsh/pet/anim/anim_decoder.hpp"
 #include "dsh/pet/anim/anim_playlist.hpp"
 #include "dsh/pet/overlay/frame_composer.h"
@@ -153,12 +155,15 @@ struct PetAnimation::Impl {
       : options(std::move(value)), playlist(std::move(library), seed) {}
 
   std::filesystem::path ResolveClip(const std::string& name) const {
+    // 动画名是 UTF-8（配置里的中文名）：Windows 上 std::filesystem::path 的窄串构造走 ANSI，
+    // 直接拼会变成乱码路径，必须显式转宽字符。
+    const std::filesystem::path file_name = dsh::common::PathFromUtf8(name + ".webp");
     if (!options.assets.userAnimWebpDir.empty()) {
-      const auto user = options.assets.userAnimWebpDir / (name + ".webp");
+      const auto user = options.assets.userAnimWebpDir / file_name;
       std::error_code error;
       if (std::filesystem::is_regular_file(user, error) && !error) return user;
     }
-    return options.assets.webpDir / (name + ".webp");
+    return options.assets.webpDir / file_name;
   }
 
   bool OpenClip(const std::string& name, std::string* error) {
@@ -186,11 +191,10 @@ std::unique_ptr<PetAnimation> PetAnimation::Create(const Options& options, std::
   std::unique_ptr<PetAnimation> animation(new PetAnimation(options));
   animation->impl_ = std::make_unique<Impl>(options, std::move(library), seed);
   dsh::pet::overlay::FrameComposerOptions compose_options;
-  compose_options.fontFileUtf8 = options.assets.fontFile.empty()
-                                    ? std::string()
-                                    : options.assets.fontFile.string();
+  compose_options.fontFileUtf8 =
+      options.assets.fontFile.empty() ? std::string() : dsh::common::PathToUtf8(options.assets.fontFile);
   compose_options.memesDirUtf8 =
-      options.assets.memesDir.empty() ? std::string() : options.assets.memesDir.string();
+      options.assets.memesDir.empty() ? std::string() : dsh::common::PathToUtf8(options.assets.memesDir);
   std::string compose_error;
   animation->impl_->composer =
       dsh::pet::overlay::FrameComposer::Create(compose_options, &compose_error);
@@ -254,13 +258,42 @@ bool PetAnimation::Produce(std::vector<std::uint8_t>* bgra, int* width, int* hei
 
   int canvas_width = 0;
   int canvas_height = 0;
-  if (!impl.composer->Compose(input, &impl.canvas, &canvas_width, &canvas_height)) return false;
+  if (!impl.composer->Compose(input, &impl.canvas, &canvas_width, &canvas_height)) {
+    static bool logged = false;
+    if (!logged) {
+      logged = true;
+      DSH_LOG_WARN("compose failed: canvas={}x{} petRect={},{} {}x{} frame={}x{}", input.canvas.w,
+                   input.canvas.h, input.petRect.x, input.petRect.y, input.petRect.w, input.petRect.h,
+                   frame.width, frame.height);
+    }
+    return false;
+  }
   if (canvas_width <= 0 || canvas_height <= 0) return false;
+  // 一次性诊断（DSH_PET_DEBUG_COMPOSE=1）：确认合成输入与输出的 alpha 分布，
+  // 排查“窗口在但宠物看不见”这类问题（合成器返回成功但画布全透明）。
+  static bool diagnosed = false;
+  if (!diagnosed && std::getenv("DSH_PET_DEBUG_COMPOSE") != nullptr) {
+    diagnosed = true;
+    std::size_t opaque = 0;
+    std::size_t partial = 0;
+    for (std::size_t i = 3; i < impl.canvas.size(); i += 4) {
+      const auto alpha = impl.canvas[i];
+      if (alpha == 255) ++opaque;
+      else if (alpha != 0) ++partial;
+    }
+    DSH_LOG_INFO(
+        "compose debug: canvas={}x{} petRect={},{} {}x{} bottomPad={} frame={}x{} alpha_opaque={} "
+        "alpha_partial={} font={}",
+        input.canvas.w, input.canvas.h, input.petRect.x, input.petRect.y, input.petRect.w,
+        input.petRect.h, input.bottomPad, frame.width, frame.height, opaque, partial,
+        impl.composer->FontFamily());
+  }
+
   *bgra = std::move(impl.canvas);
   *width = canvas_width;
   *height = canvas_height;
-  impl.canvas = std::move(*bgra);
-  return true;
+  // 画布交给调用方（窗口层 Present 立即使用）；不要把 vector 再搬回 impl.canvas——
+  // 那样 *bgra 会变成空 vector，Present 拿到 nullptr。下一拍 Compose 会按需重新分配。
 }
 
 const std::string& PetAnimation::CurrentClip() const { return impl_->currentClip; }
