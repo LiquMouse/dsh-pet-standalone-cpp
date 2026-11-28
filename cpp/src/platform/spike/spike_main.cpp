@@ -20,6 +20,8 @@
 
 #include <d3d11.h>
 #include <shellscalingapi.h>
+#include <webp/decode.h>
+#include <webp/demux.h>
 #include <wincodec.h>
 #include <wrl/client.h>
 
@@ -45,6 +47,7 @@ namespace {
 // ------------------------------------------------------------------ 输出
 
 FILE* gLog = nullptr;
+std::wstring gLogPath = L".scratch/spike-core.txt";
 std::vector<std::string> gLines;
 
 void Emit(const char* fmt, ...) {
@@ -57,8 +60,13 @@ void Emit(const char* fmt, ...) {
 }
 
 void FlushLog() {
+  // 每次重开并截断：rewind 不会清掉上一次更长的内容，日志尾部会残留旧行。
+  if (gLog != nullptr) {
+    std::fclose(gLog);
+    gLog = nullptr;
+  }
+  gLog = _wfopen(gLogPath.c_str(), L"wb");
   if (gLog == nullptr) return;
-  std::rewind(gLog);
   for (const auto& line : gLines) {
     std::fputs(line.c_str(), gLog);
     std::fputc('\n', gLog);
@@ -218,7 +226,182 @@ struct Canvas {
   int height = 0;
   std::vector<std::uint8_t> pixels;  // BGRA 预乘
   Rect petRect{};                    // 宠物（stage）在画布里的矩形
+  Point samplePoint{};               // 保证不透明的取样点（画布坐标），用于命中/点击判据
 };
+
+/// 渐变 alpha 探针：一个柔边圆盘（0→255 的 12px 环），用来证明「逐点 alpha」而不是二值抠图。
+void DrawGradientProbe(Canvas* canvas, int margin) {
+  const int canvasW = canvas->width;
+  const int canvasH = canvas->height;
+  const int cx = margin / 2;
+  const int cy = margin / 2;
+  const int radius = std::max(8, margin / 3);
+  const int soft = 12;
+  for (int y = std::max(0, cy - radius - soft); y < std::min(canvasH, cy + radius + soft); ++y) {
+    for (int x = std::max(0, cx - radius - soft); x < std::min(canvasW, cx + radius + soft); ++x) {
+      const double dx = x - cx;
+      const double dy = y - cy;
+      const double dist = std::sqrt(dx * dx + dy * dy);
+      double a = (radius + soft * 0.5 - dist) / soft;
+      a = std::clamp(a, 0.0, 1.0);
+      if (a <= 0.0) continue;
+      const std::uint8_t alpha = static_cast<std::uint8_t>(std::lround(a * 255.0));
+      const std::size_t index = (static_cast<std::size_t>(y) * canvasW + x) * 4;
+      auto premul = [alpha](std::uint8_t value) {
+        return static_cast<std::uint8_t>((value * alpha + 127) / 255);
+      };
+      canvas->pixels[index + 0] = premul(255);
+      canvas->pixels[index + 1] = premul(160);
+      canvas->pixels[index + 2] = premul(60);
+      canvas->pixels[index + 3] = alpha;
+    }
+  }
+}
+
+/// 读整个文件（宽字符路径，走 Win32 免得 _wfopen 的编码坑）。
+bool ReadWholeFile(const wchar_t* path, std::vector<std::uint8_t>* out) {
+  HANDLE file = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
+                            FILE_ATTRIBUTE_NORMAL, nullptr);
+  if (file == INVALID_HANDLE_VALUE) return false;
+  LARGE_INTEGER size{};
+  bool ok = false;
+  if (GetFileSizeEx(file, &size) && size.QuadPart > 0 && size.QuadPart < (1LL << 30)) {
+    out->resize(static_cast<std::size_t>(size.QuadPart));
+    DWORD read = 0;
+    ok = ReadFile(file, out->data(), static_cast<DWORD>(out->size()), &read, nullptr) != 0 &&
+         read == out->size();
+  }
+  CloseHandle(file);
+  return ok;
+}
+
+/// 用 WebPDecodeBGRA 解第一帧（直通 alpha）并预乘，铺到画布。
+/// 这是 M4 的真实数据通路：libwebp 直接给 BGRA + alpha，不需要任何抠像。
+bool BuildCanvasFromWebp(const wchar_t* webpPath, int canvasW, int canvasH, int petPx,
+                         Canvas* canvas) {
+  std::vector<std::uint8_t> file;
+  if (!ReadWholeFile(webpPath, &file)) return false;
+  int srcW = 0;
+  int srcH = 0;
+  std::uint8_t* decoded = WebPDecodeBGRA(file.data(), file.size(), &srcW, &srcH);
+  WebPAnimDecoder* anim = nullptr;
+  bool decoderOwnsBuffer = false;
+  if (decoded != nullptr) {
+    Emit("webp_decode=still_bgra %dx%d", srcW, srcH);
+  } else {
+    // 动态 WebP：WebPDecodeBGRA 只吃静图，改用 M4 要用的 WebPAnimDecoder 取第一帧。
+    WebPData data{file.data(), file.size()};
+    WebPAnimDecoderOptions options;
+    if (!WebPAnimDecoderOptionsInit(&options)) return false;
+    options.color_mode = MODE_BGRA;
+    anim = WebPAnimDecoderNew(&data, &options);
+    if (anim == nullptr) return false;
+    WebPAnimInfo info{};
+    if (!WebPAnimDecoderGetInfo(anim, &info)) {
+      WebPAnimDecoderDelete(anim);
+      return false;
+    }
+    std::uint8_t* frameBuffer = nullptr;
+    int timestamp = 0;
+    if (!WebPAnimDecoderGetNext(anim, &frameBuffer, &timestamp)) {
+      WebPAnimDecoderDelete(anim);
+      return false;
+    }
+    decoded = frameBuffer;
+    decoderOwnsBuffer = true;
+    srcW = static_cast<int>(info.canvas_width);
+    srcH = static_cast<int>(info.canvas_height);
+    Emit("webp_decode=anim_first_frame ts=%d frames=%u %dx%d", timestamp, info.frame_count, srcW,
+         srcH);
+  }
+  if (decoded == nullptr || srcW <= 0 || srcH <= 0) {
+    if (anim != nullptr) WebPAnimDecoderDelete(anim);
+    return false;
+  }
+
+  std::size_t opaque = 0;
+  std::size_t partial = 0;
+  std::size_t transparent = 0;
+  for (std::size_t i = 0; i + 3 < static_cast<std::size_t>(srcW) * srcH * 4; i += 4) {
+    const unsigned a = decoded[i + 3];
+    if (a == 0) {
+      ++transparent;
+      decoded[i + 0] = 0;
+      decoded[i + 1] = 0;
+      decoded[i + 2] = 0;
+      continue;
+    }
+    if (a == 255) {
+      ++opaque;
+      continue;
+    }
+    ++partial;
+    decoded[i + 0] = static_cast<std::uint8_t>((decoded[i + 0] * a + 127) / 255);
+    decoded[i + 1] = static_cast<std::uint8_t>((decoded[i + 1] * a + 127) / 255);
+    decoded[i + 2] = static_cast<std::uint8_t>((decoded[i + 2] * a + 127) / 255);
+  }
+  Emit("webp_frame=%dx%d opaque=%zu partial=%zu transparent=%zu", srcW, srcH, opaque, partial,
+       transparent);
+
+  canvas->width = canvasW;
+  canvas->height = canvasH;
+  canvas->pixels.assign(static_cast<std::size_t>(canvasW) * canvasH * 4, 0);
+  const int margin = (canvasW - petPx) / 2;
+  const int stageH = petPx * kCanvasH / kStageW;
+  const int bottomPad = (canvasH - stageH) / 2 - margin;
+  const int stageY = margin + (bottomPad > 0 ? bottomPad : 0);
+  canvas->petRect = Rect{margin, stageY, petPx, stageH};
+  for (int dy = 0; dy < stageH; ++dy) {
+    const int sy = std::min(srcH - 1, dy * srcH / stageH);
+    const int cy = stageY + dy;
+    if (cy < 0 || cy >= canvasH) continue;
+    for (int dx = 0; dx < petPx; ++dx) {
+      const int sx = std::min(srcW - 1, dx * srcW / petPx);
+      const int cx = margin + dx;
+      if (cx < 0 || cx >= canvasW) continue;
+      const std::size_t from = (static_cast<std::size_t>(sy) * srcW + sx) * 4;
+      const std::size_t to = (static_cast<std::size_t>(cy) * canvasW + cx) * 4;
+      canvas->pixels[to + 0] = decoded[from + 0];
+      canvas->pixels[to + 1] = decoded[from + 1];
+      canvas->pixels[to + 2] = decoded[from + 2];
+      canvas->pixels[to + 3] = decoded[from + 3];
+    }
+  }
+  if (anim != nullptr) {
+    WebPAnimDecoderDelete(anim);
+  } else if (!decoderOwnsBuffer) {
+    WebPFree(decoded);
+  }
+  DrawGradientProbe(canvas, margin);
+  return true;
+}
+
+/// 取一个「保证不透明」的取样点：alpha 最大的像素（同 alpha 时取离画布中心最近的）。
+Point PickSamplePoint(const Canvas& canvas) {
+  int bestX = canvas.petRect.x + canvas.petRect.w / 2;
+  int bestY = canvas.petRect.y + canvas.petRect.h / 2;
+  unsigned bestAlpha = 0;
+  long long bestDist = -1;
+  const int centerX = canvas.width / 2;
+  const int centerY = canvas.height / 2;
+  for (int y = 0; y < canvas.height; ++y) {
+    for (int x = 0; x < canvas.width; ++x) {
+      const std::size_t index = (static_cast<std::size_t>(y) * canvas.width + x) * 4;
+      const unsigned a = canvas.pixels[index + 3];
+      if (a < 200) continue;
+      const long long dx = x - centerX;
+      const long long dy = y - centerY;
+      const long long dist = dx * dx + dy * dy;
+      if (a > bestAlpha || (a == bestAlpha && (bestDist < 0 || dist < bestDist))) {
+        bestAlpha = a;
+        bestDist = dist;
+        bestX = x;
+        bestY = y;
+      }
+    }
+  }
+  return Point{bestX, bestY};
+}
 
 /// 从真实素材帧构造画布：把「纯白卡片 / 纯黑边条」的连通过背景洪水填成透明
 /// （仅 spike 用：仓库里 assets/webm 的 128 段素材实测无 alpha 通道，见文档「素材发现」一节）。
@@ -311,30 +494,7 @@ bool BuildCanvasFromFrame(const wchar_t* pngPath, int canvasW, int canvasH, int 
     }
   }
 
-  // 渐变 alpha 探针：一个柔边圆盘（0→255 的 12px 环），用来证明「逐点 alpha」而不是二值抠图。
-  const int cx = margin / 2;
-  const int cy = margin / 2;
-  const int radius = std::max(8, margin / 3);
-  const int soft = 12;
-  for (int y = std::max(0, cy - radius - soft); y < std::min(canvasH, cy + radius + soft); ++y) {
-    for (int x = std::max(0, cx - radius - soft); x < std::min(canvasW, cx + radius + soft); ++x) {
-      const double dx = x - cx;
-      const double dy = y - cy;
-      const double dist = std::sqrt(dx * dx + dy * dy);
-      double a = (radius + soft * 0.5 - dist) / soft;
-      a = std::clamp(a, 0.0, 1.0);
-      if (a <= 0.0) continue;
-      const std::uint8_t alpha = static_cast<std::uint8_t>(std::lround(a * 255.0));
-      const std::size_t index = (static_cast<std::size_t>(y) * canvasW + x) * 4;
-      auto premul = [alpha](std::uint8_t value) {
-        return static_cast<std::uint8_t>((value * alpha + 127) / 255);
-      };
-      canvas->pixels[index + 0] = premul(255);
-      canvas->pixels[index + 1] = premul(160);
-      canvas->pixels[index + 2] = premul(60);
-      canvas->pixels[index + 3] = alpha;
-    }
-  }
+  DrawGradientProbe(canvas, margin);
   (void)minX;
   (void)minY;
   return true;
@@ -470,18 +630,21 @@ int wmain(int argc, wchar_t** argv) {
   int holdMs = 0;
   const wchar_t* logPath = L".scratch/spike-core.txt";
   const wchar_t* framePath = L".scratch/frame0.png";
+  const wchar_t* webpPath = nullptr;
   const wchar_t* shotDir = L".scratch/shots";
   for (int i = 1; i < argc; ++i) {
     const std::wstring arg = argv[i];
     if (arg.rfind(L"--hold-ms=", 0) == 0) holdMs = _wtoi(arg.c_str() + 10);
     else if (arg.rfind(L"--log=", 0) == 0) logPath = argv[i] + 6;
     else if (arg.rfind(L"--frame=", 0) == 0) framePath = argv[i] + 8;
+    else if (arg.rfind(L"--frame-webp=", 0) == 0) webpPath = argv[i] + 13;
     else if (arg.rfind(L"--shots=", 0) == 0) shotDir = argv[i] + 8;
   }
 
   CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
   SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
 
+  gLogPath = logPath;
   gLog = _wfopen(logPath, L"wb");
   Emit("SPIKE version=1 start");
 
@@ -515,11 +678,18 @@ int wmain(int argc, wchar_t** argv) {
        screen.dpi, ScaleFromDpi(screen.dpi), configSize, petPx);
 
   Canvas canvas;
-  if (!BuildCanvasFromFrame(framePath, canvasW, canvasH, petPx, &canvas)) {
-    Emit("error=canvas_build_failed path=%ls", framePath);
+  const bool fromWebp = (webpPath != nullptr);
+  const bool canvasBuilt = fromWebp
+                               ? BuildCanvasFromWebp(webpPath, canvasW, canvasH, petPx, &canvas)
+                               : BuildCanvasFromFrame(framePath, canvasW, canvasH, petPx, &canvas);
+  if (!canvasBuilt) {
+    Emit("error=canvas_build_failed path=%ls", fromWebp ? webpPath : framePath);
     FlushLog();
     return 1;
   }
+  canvas.samplePoint = PickSamplePoint(canvas);
+  Emit("frame_source=%s path=%ls sample=(%d,%d)", fromWebp ? "webp" : "png",
+       fromWebp ? webpPath : framePath, canvas.samplePoint.x, canvas.samplePoint.y);
   Emit("canvas=%dx%d pet_rect=(%d,%d,%d,%d)", canvas.width, canvas.height, canvas.petRect.x,
        canvas.petRect.y, canvas.petRect.w, canvas.petRect.h);
 
@@ -604,8 +774,7 @@ int wmain(int argc, wchar_t** argv) {
 
   // ---------------- 命中测试 ----------------
   const Point origin = window->ClientOrigin();
-  const Point bodyPoint{origin.x + canvas.petRect.x + canvas.petRect.w / 2,
-                        origin.y + canvas.petRect.y + canvas.petRect.h / 2};
+  const Point bodyPoint{origin.x + canvas.samplePoint.x, origin.y + canvas.samplePoint.y};
   const Point cornerPoint{origin.x + 2, origin.y + 2};
   const int discR = std::max(8, margin / 3);
   const Point discEdgePoint{origin.x + margin / 2 + discR - 20, origin.y + margin / 2};

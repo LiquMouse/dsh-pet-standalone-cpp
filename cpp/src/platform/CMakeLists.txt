@@ -27,8 +27,11 @@ dsh_add_module(platform
 #   cmake --preset windows-x64 -DDSH_BUILD_SPIKE=ON
 option(DSH_BUILD_SPIKE "Build the M3 DirectComposition spike harness" OFF)
 if(DSH_BUILD_SPIKE)
+    # 只有 spike 工装需要 libwebp（用真实 assets/webp 首帧验命中/穿透），platform 模块本身不依赖解码器。
+    find_package(WebP CONFIG REQUIRED)
     add_executable(dsh-pet-dcomp-spike spike/spike_main.cpp)
-    target_link_libraries(dsh-pet-dcomp-spike PRIVATE dsh_project dsh_platform)
+    target_link_libraries(dsh-pet-dcomp-spike PRIVATE dsh_project dsh_platform WebP::webp
+        WebP::webpdemux)
     dsh_apply_warnings(dsh-pet-dcomp-spike)
     set_target_properties(dsh-pet-dcomp-spike PROPERTIES
         FOLDER "spike"
