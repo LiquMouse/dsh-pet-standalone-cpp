@@ -10,6 +10,7 @@
 #include <utility>
 
 #include "dsh/app/pet_layout.h"
+#include "dsh/common/log.h"
 #include "config_store.hpp"
 #include "json_types.hpp"
 #include "paths.hpp"
@@ -128,6 +129,10 @@ std::vector<PetView> CollectPets(const dsh::host::Json& merged) {
 }  // namespace
 
 struct PetRuntime::Impl {
+  PetRuntimeOptions options;
+  std::string configVersion;
+  std::int64_t lastVersionCheckMs = 0;
+
   struct Window {
     PetView view;
     platform::Rect bounds;
@@ -143,6 +148,11 @@ PetRuntime::PetRuntime() : impl_(std::make_unique<Impl>()) {}
 PetRuntime::~PetRuntime() = default;
 
 bool PetRuntime::Reload(const PetRuntimeOptions& options, std::string* error) {
+  // 重建时保留同 id 宠物的帧生产者，否则配置热重载后画面会变空白（动画停了但窗口还在）。
+  std::unordered_map<std::string, FrameProducer> producers;
+  for (const auto& window : impl_->windows) {
+    if (window.producer) producers.emplace(window.view.id, window.producer);
+  }
   std::vector<Impl::Window> next;
   try {
     dsh::host::ConfigStore store(dsh::host::MakeConfigPaths(options.packageRoot, options.dshHome));
@@ -181,6 +191,9 @@ bool PetRuntime::Reload(const PetRuntimeOptions& options, std::string* error) {
       entry.view = pet;
       entry.bounds = placement.window;
       entry.window = std::move(window);
+      if (const auto it = producers.find(pet.id); it != producers.end()) {
+        entry.producer = it->second;
+      }
       next.push_back(std::move(entry));
     }
   } catch (const std::exception& exception) {
@@ -189,6 +202,16 @@ bool PetRuntime::Reload(const PetRuntimeOptions& options, std::string* error) {
   }
 
   impl_->windows = std::move(next);
+  impl_->options = options;
+  try {
+    dsh::host::ConfigStore store(dsh::host::MakeConfigPaths(options.packageRoot, options.dshHome));
+    impl_->configVersion = store.ConfigVersion();
+  } catch (const std::exception&) {
+    impl_->configVersion.clear();
+  }
+  impl_->lastVersionCheckMs = static_cast<std::int64_t>(::GetTickCount64());
+  DSH_LOG_INFO("pet config version: {} (user file: {})", impl_->configVersion,
+               dsh::host::PathToUtf8(dsh::host::MakeConfigPaths(options.packageRoot, options.dshHome).userFile));
   return true;
 }
 
@@ -213,6 +236,37 @@ void PetRuntime::SetFrameProducer(const std::string& petId, FrameProducer produc
 }
 
 int PetRuntime::Tick() {
+  const std::int64_t now = static_cast<std::int64_t>(::GetTickCount64());
+  static std::int64_t last_heartbeat_ms = 0;
+  if (last_heartbeat_ms == 0) last_heartbeat_ms = now;
+  if (now - last_heartbeat_ms >= 3000) {
+    last_heartbeat_ms = now;
+    DSH_LOG_INFO("pet runtime heartbeat: {} window(s), config version {}", impl_->windows.size(),
+                 impl_->configVersion);
+  }
+  if (!impl_->options.dshHome.empty() && now - impl_->lastVersionCheckMs >= 1000) {
+    impl_->lastVersionCheckMs = now;
+    try {
+      dsh::host::ConfigStore store(
+          dsh::host::MakeConfigPaths(impl_->options.packageRoot, impl_->options.dshHome));
+      const std::string version = store.ConfigVersion();
+      if (version != impl_->configVersion) {
+        // 配置变了：按最新配置重建窗口（生产者的注入由调用方在下次 Reload 后重设）。
+        const std::string previous = impl_->configVersion;
+        PetRuntimeOptions options = impl_->options;
+        std::string error;
+        if (Reload(options, &error)) {
+          DSH_LOG_INFO("config changed ({} -> {}), rebuilt {} pet window(s)", previous, version,
+                       impl_->windows.size());
+        } else {
+          DSH_LOG_WARN("config changed but reload failed: {}", error);
+        }
+      }
+    } catch (const std::exception&) {
+      // 配置暂时不可读（正在写盘）：下一拍再试。
+    }
+  }
+
   int presented = 0;
   for (auto& window : impl_->windows) {
     if (!window.producer || !window.window) continue;

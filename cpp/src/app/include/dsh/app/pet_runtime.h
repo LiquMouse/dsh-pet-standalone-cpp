@@ -50,6 +50,8 @@ class PetRuntime {
   void SetFrameProducer(const std::string& petId, FrameProducer producer);
 
   /// 主循环每拍调用：向所有窗口 Present 新帧。返回本次实际 Present 的窗口数。
+  /// 内部每秒检查一次配置文件 mtime（configVersion）；变了就按最新配置重建窗口——
+  /// 这样手改 main-config.jsonc 或调过 POST /pet-display 之后，无需重启就能生效。
   int Tick();
 
   /// 立即全部刷新一次（重建后、DPI 变化后）。

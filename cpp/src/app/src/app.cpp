@@ -28,8 +28,6 @@ namespace {
 
 // 自定义消息：后台线程收到第二次启动的唤醒信号后，通过 PostThreadMessage 送回主线程。
 constexpr UINT kMessageWake = WM_APP + 0x11;
-// 宠物窗口每拍（约 30fps）Present 一次。
-constexpr UINT_PTR kPetTimerId = 0x51;
 
 // 包根：assets/config.jsonc 所在目录。打包版与 exe 同级，开发版在仓库根（向上最多 4 层）。
 std::filesystem::path FindPackageRoot() {
@@ -239,11 +237,11 @@ int Run(HINSTANCE instance, const AppOptions& options) {
         const int presented = pets.PresentAll();
         DSH_LOG_INFO("--test-pattern: presented {} pet window(s)", presented);
     }
-    if (pets.WindowCount() > 0) {
-        ::SetTimer(nullptr, kPetTimerId, 33, nullptr);
-    }
-
     DSH_LOG_INFO("entering message loop");
+
+    // 消息泵 + 帧节拍：不用 SetTimer（NULL hwnd 的 WM_TIMER 在本进程实测收不到），
+    // 改成 PeekMessage + MsgWaitForMultipleObjects 的循环——动画管线后续要靠它稳定出帧，
+    // 也避免定时器消息和窗口消息抢优先级。
 
     // 先建出消息队列，后台线程的 PostThreadMessage 才有落点。
     MSG message{};
@@ -255,25 +253,27 @@ int Run(HINSTANCE instance, const AppOptions& options) {
     });
 
     int exit_code = 0;
-    BOOL result = FALSE;
-    while ((result = ::GetMessageW(&message, nullptr, 0, 0)) > 0) {
-        if (message.message == WM_TIMER && message.wParam == kPetTimerId) {
-            pets.Tick();
-            continue;
+    bool running = true;
+    while (running) {
+        while (::PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE) != 0) {
+            if (message.message == WM_QUIT) {
+                exit_code = static_cast<int>(message.wParam);
+                running = false;
+                break;
+            }
+            if (message.message == kMessageWake) {
+                DSH_LOG_INFO("wake request handled (no settings window wired up yet)");
+                continue;
+            }
+            ::TranslateMessage(&message);
+            ::DispatchMessageW(&message);
         }
-        if (message.message == kMessageWake) {
-            DSH_LOG_INFO("wake request handled (no settings window wired up in M1)");
-            continue;
-        }
-        ::TranslateMessage(&message);
-        ::DispatchMessageW(&message);
-    }
-    if (result == -1) {
-        DSH_LOG_ERROR("message loop failed with error {}", ::GetLastError());
-        exit_code = 1;
+        if (!running) break;
+        pets.Tick();
+        // 等下一拍（最多 8ms）：有输入或被唤醒立刻返回，空闲时也不烧 CPU。
+        ::MsgWaitForMultipleObjectsEx(0, nullptr, 8, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
     }
 
-    ::KillTimer(nullptr, kPetTimerId);
     instance_lock.StopWatching();
     // 退出清理按 LIFO：后注册先执行，保证宠物窗先释放、HTTP 服务后停。
     dsh::system::ShutdownHooks hooks;
