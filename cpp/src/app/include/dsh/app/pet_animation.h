@@ -46,6 +46,16 @@ class PetAnimation {
   /// 产生下一帧画布（预乘 BGRA）。返回 false = 这一拍没有可画的帧。
   bool Produce(std::vector<std::uint8_t>* bgra, int* width, int* height);
 
+  /// 气泡主行（来自 /state 的 pets.<id>.say.data.text；空串 = 收起气泡）。
+  void SetSayText(std::string text);
+
+  /// 立即播放指定动画（/state 的 pets.<id>.anim 叶子，POST /anim 的落地方式）。
+  void PlayNamed(std::string name);
+
+  /// 工作状态档位（thinking/working/result/waiting/success/error/compacting/subagent；空串 = 空闲）。
+  /// 档位变化时切到 events.workStatus 对应动画。
+  void SetWorkState(std::string state);
+
   /// 当前正在播的动画名（日志/验收用）。
   const std::string& CurrentClip() const;
 

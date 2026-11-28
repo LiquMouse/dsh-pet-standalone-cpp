@@ -7,6 +7,9 @@
 #include <system_error>
 #include <utility>
 
+#include <functional>
+#include <map>
+#include <memory>
 #include <optional>
 #include <variant>
 
@@ -255,6 +258,15 @@ int Run(HINSTANCE instance, const AppOptions& options) {
     } else {
         DSH_LOG_WARN("pet windows unavailable: {}", pet_error);
     }
+    // 动画与「状态 → 表现」的胶水：声明在分支外，消息循环里每 250ms 调一次 poll_state。
+    std::vector<std::pair<std::string, std::shared_ptr<PetAnimation>>> animations;
+    std::function<void()> poll_state;
+    std::map<std::string, std::int64_t> say_counters;
+    std::map<std::string, std::int64_t> anim_counters;
+    std::string applied_work_state;
+    bool has_applied_work_state = false;
+    std::int64_t last_state_poll_ms = 0;
+
     if (options.testPattern) {
         for (const std::string& id : pets.PetIds()) {
             pets.SetFrameProducer(id, MakeTestPatternProducer());
@@ -304,11 +316,79 @@ int Run(HINSTANCE instance, const AppOptions& options) {
             DSH_LOG_INFO("pet {} animation: clip={} font={}", info.id, animation->CurrentClip(),
                          animation->DescribeFont());
             pets.SetFrameProducer(info.id, MakeAnimationProducer(animation));
+            animations.emplace_back(info.id, std::move(animation));
             ++running;
         }
         const int presented = pets.PresentAll();
         DSH_LOG_INFO("animation pipeline: {} pet(s), first frame presented on {} window(s)", running,
                      presented);
+
+        // 状态 → 表现：每 250ms 拉一次宿主的 /state（进程内访问器，不走 HTTP），
+        // 把 pets.<id>.say 写进气泡、pets.<id>.anim 点播、sections.workStatus 切档位动画。
+        poll_state = [&]() {
+            const std::string state_json = dsh::host::GetStateJson();
+            if (state_json.empty()) return;
+            dsh::host::Json state;
+            try {
+                state = dsh::host::Json::parse(state_json);
+            } catch (const std::exception&) {
+                return;
+            }
+            const auto pets_it = state.find("pets");
+            if (pets_it != state.end() && pets_it->is_object()) {
+                for (const auto& [id, animation] : animations) {
+                    const auto pet_it = pets_it->find(id);
+                    if (pet_it == pets_it->end()) continue;
+                    if (const auto say = pet_it->find("say"); say != pet_it->end()) {
+                        const std::int64_t counter =
+                            say->value("counter", static_cast<std::int64_t>(0));
+                        if (say_counters[id] != counter) {
+                            say_counters[id] = counter;
+                            std::string text;
+                            if (const auto data = say->find("data");
+                                data != say->end() && data->is_object()) {
+                                text = data->value("text", std::string());
+                            }
+                            animation->SetSayText(std::move(text));
+                        }
+                    }
+                    if (const auto anim = pet_it->find("anim"); anim != pet_it->end()) {
+                        const std::int64_t counter =
+                            anim->value("counter", static_cast<std::int64_t>(0));
+                        if (anim_counters[id] != counter) {
+                            anim_counters[id] = counter;
+                            if (const auto data = anim->find("data");
+                                data != anim->end() && data->is_object()) {
+                                animation->PlayNamed(data->value("name", std::string()));
+                            }
+                        }
+                    }
+                }
+            }
+            if (const auto sections = state.find("sections");
+                sections != state.end() && sections->is_object()) {
+                if (const auto work = sections->find("workStatus");
+                    work != sections->end() && work->is_object()) {
+                    std::string display_state;
+                    if (const auto data = work->find("data");
+                        data != work->end() && data->is_object()) {
+                        if (const auto value = data->find("state");
+                            value != data->end() && value->is_string()) {
+                            display_state = value->get<std::string>();
+                        }
+                    }
+                    if (!has_applied_work_state || display_state != applied_work_state) {
+                        has_applied_work_state = true;
+                        applied_work_state = display_state;
+                        for (const auto& [id, animation] : animations) {
+                            animation->SetWorkState(display_state);
+                        }
+                        DSH_LOG_INFO("work status changed: {}",
+                                     display_state.empty() ? "idle" : display_state);
+                    }
+                }
+            }
+        };
     }
     DSH_LOG_INFO("entering message loop");
 
@@ -347,6 +427,13 @@ int Run(HINSTANCE instance, const AppOptions& options) {
             ::DispatchMessageW(&message);
         }
         if (!running) break;
+        if (poll_state) {
+            const std::int64_t now_ms = static_cast<std::int64_t>(::GetTickCount64());
+            if (now_ms - last_state_poll_ms >= 250) {
+                last_state_poll_ms = now_ms;
+                poll_state();
+            }
+        }
         pets.Tick();
         // 等下一拍（最多 8ms）：有输入或被唤醒立刻返回，空闲时也不烧 CPU。
         ::MsgWaitForMultipleObjectsEx(0, nullptr, 8, QS_ALLINPUT, MWMO_INPUTAVAILABLE);

@@ -150,6 +150,23 @@ struct PetAnimation::Impl {
   std::vector<std::uint8_t> canvas;
   std::string currentClip;
   int64_t clipStartedMs = 0;
+  std::string bubbleText;
+  std::string workState;
+  std::string appliedWorkState;
+  bool hasAppliedWorkState = false;
+
+  static dsh::pet::anim::WorkState MapWorkState(const std::string& name) {
+    using dsh::pet::anim::WorkState;
+    if (name == "thinking") return WorkState::Thinking;
+    if (name == "working") return WorkState::Working;
+    if (name == "result") return WorkState::Result;
+    if (name == "waiting") return WorkState::Waiting;
+    if (name == "success") return WorkState::Success;
+    if (name == "error") return WorkState::Error;
+    if (name == "compacting") return WorkState::Compacting;
+    if (name == "subagent") return WorkState::Subagent;
+    return WorkState::None;
+  }
 
   Impl(Options value, dsh::pet::anim::AnimationLibrary library, std::uint32_t seed)
       : options(std::move(value)), playlist(std::move(library), seed) {}
@@ -215,9 +232,34 @@ std::unique_ptr<PetAnimation> PetAnimation::Create(const Options& options, std::
   return animation;
 }
 
+void PetAnimation::PlayNamed(std::string name) {
+  if (impl_ == nullptr || name.empty()) return;
+  std::string error;
+  impl_->OpenClip(name, &error);
+}
+
+void PetAnimation::SetSayText(std::string text) {
+  if (impl_ != nullptr) impl_->bubbleText = std::move(text);
+}
+
+void PetAnimation::SetWorkState(std::string state) {
+  if (impl_ != nullptr) impl_->workState = std::move(state);
+}
+
 bool PetAnimation::Produce(std::vector<std::uint8_t>* bgra, int* width, int* height) {
   if (impl_ == nullptr || bgra == nullptr || width == nullptr || height == nullptr) return false;
   Impl& impl = *impl_;
+  if (!impl.hasAppliedWorkState || impl.workState != impl.appliedWorkState) {
+    impl.hasAppliedWorkState = true;
+    impl.appliedWorkState = impl.workState;
+    const auto state = Impl::MapWorkState(impl.workState);
+    impl.playlist.SetWorkState(state);
+    const std::string name = impl.workState.empty() ? std::string() : impl.playlist.PlayWorkStatus(state);
+    if (!name.empty()) {
+      std::string error;
+      impl.OpenClip(name, &error);
+    }
+  }
   if (!impl.decoder.IsOpen()) return false;
 
   const int64_t now = dsh::pet::anim::AnimDecoder::SteadyNowMs();
@@ -253,6 +295,7 @@ bool PetAnimation::Produce(std::vector<std::uint8_t>* bgra, int* width, int* hei
   input.canvas = impl.options.canvas;
   input.petRect = impl.options.petRect;
   input.bottomPad = impl.options.bottomPadPx;
+  input.bubble.text = impl.bubbleText;
   input.font = ParseFont(impl.options.fontJson);
   input.dpiScale = impl.options.dpiScale;
 
