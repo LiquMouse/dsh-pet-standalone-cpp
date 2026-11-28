@@ -125,9 +125,23 @@ if errorlevel 1 goto configure_failed
 
 set "BUILD_PRESET=windows-x64"
 if /I "%CFG%"=="Release" set "BUILD_PRESET=windows-x64-release"
+set "BUILD_LOG=%ROOT%\build\windows-x64\build-%CFG%.log"
 echo [win-build] build: preset %BUILD_PRESET% configuration %CFG%
-"%CMAKE_EXE%" --build --preset %BUILD_PRESET% --parallel
-if errorlevel 1 goto configure_failed
+echo [win-build] build log: "%BUILD_LOG%"
+rem 把 MSBuild 输出落到日志再回显：既保留控制台可读性，又能在日志里复核错误。
+"%CMAKE_EXE%" --build --preset %BUILD_PRESET% --parallel > "%BUILD_LOG%" 2>&1
+set "BUILD_RC=%ERRORLEVEL%"
+type "%BUILD_LOG%"
+if not "%BUILD_RC%"=="0" (
+    echo [win-build] ERROR: build failed with exit code %BUILD_RC%
+    goto configure_failed
+)
+rem MSBuild 在 /m 并行下偶发"先报错、最后返回 0"；日志里出现明确错误也判失败。
+findstr /C:": error " /C:": fatal error " /C:"error MSB" "%BUILD_LOG%" >nul 2>nul
+if not errorlevel 1 (
+    echo [win-build] ERROR: build log contains errors although MSBuild returned 0
+    goto configure_failed
+)
 
 set "EXE=%ROOT%\build\windows-x64\dsh-pet-ng.exe"
 if not exist "%EXE%" (

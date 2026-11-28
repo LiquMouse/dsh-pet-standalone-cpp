@@ -83,12 +83,22 @@ EXECPLAN 的 Concrete Steps 已按此更新。
 configure 还没写完时，可以显式跳过，避免阻塞其他人的构建与 ctest：
 
 ```bat
-set DSH_SKIP_MODULES=host
+:: 例如 pet/behavior 还在写、host 也要暂时排除
+set DSH_SKIP_MODULES=pet;host
 scripts\win-build.bat
+:: 想回到完整构建时不要带这个变量；必要时加 fresh 清掉缓存里的跳过列表
+scripts\win-build.bat fresh
 ```
 
-bat 会把变量透传成 `-DDSH_SKIP_MODULES=host`；configure 输出会打印实际跳过的模块。
-`app` 模块不能跳过（它是应用入口，配置期会直接报错）。
+bat 会把变量透传成 `-DDSH_SKIP_MODULES=pet;host`；configure 输出会打印实际跳过的模块。
+限制与注意：
+
+- `DSH_SKIP_MODULES` 是 CMake 缓存变量：一旦写进 `build/windows-x64/CMakeCache.txt`，后续不带变量的 configure
+  仍会沿用旧值；要恢复完整构建必须 `scripts\win-build.bat fresh`（或显式传空值）。
+- 被跳过的模块不会链接进 `dsh-pet-ng.exe`，它自己的测试也不会构建/运行；因此只能用于“某模块半成品，
+  先让其他人的构建与 ctest 保持绿”的临时场景，不能作为发布构建。
+- `app` 不能跳过（应用入口，配置期直接报错）。
+- ctest 只跑当前构建树里已注册的测试；跳过模块后测试数量会变少，别把这个结果当成全量验收。
 
 ## 5. 产物布局
 

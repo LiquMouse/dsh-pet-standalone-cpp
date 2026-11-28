@@ -26,6 +26,13 @@ include(CompilerWarnings)
 option(DSH_BUILD_TESTS "Build the C++ unit tests (requires Catch2 from the vcpkg manifest)" ON)
 option(DSH_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
 
+# enable_testing() 必须在任何 add_subdirectory 之前：src/app、src/host 会在自己的目录里
+# add_subdirectory(tests/...) 给 catch_discover_tests 用；如果 enable_testing 晚于这些目录，
+# 它们的测试不会生成 CTestTestfile（表现为 ctest -N 看不到 app/host 用例）。
+if(DSH_BUILD_TESTS)
+    enable_testing()
+endif()
+
 # ---------------------------------------------------------------------------
 # 编译期版本信息
 # ---------------------------------------------------------------------------
@@ -142,10 +149,18 @@ else()
 endif()
 
 if(DSH_BUILD_TESTS)
-    enable_testing()
     if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/smoke/CMakeLists.txt")
         add_subdirectory("tests/smoke")
     else()
         message(FATAL_ERROR "DSH_BUILD_TESTS=ON 但 tests/smoke/CMakeLists.txt 不存在。")
+    endif()
+
+    # 模块自带的测试目录也在这里纳管。注意 tests/host 由 src/host/CMakeLists.txt
+    # 自己 add_subdirectory（M2 约定），顶层不要重复加入，否则同名 target/add_subdirectory 会冲突。
+    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/platform/CMakeLists.txt")
+        add_subdirectory("tests/platform")
+    endif()
+    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/system/CMakeLists.txt")
+        add_subdirectory("tests/system")
     endif()
 endif()
