@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <set>
 #include <map>
 #include <unordered_map>
 #include <utility>
@@ -164,6 +165,7 @@ struct PetRuntime::Impl {
 
   std::vector<Window> windows;
   std::vector<platform::MonitorDesc> monitors;
+  std::set<std::string> skip_present;
   double produce_us = 0;
   double present_us = 0;
 };
@@ -316,6 +318,7 @@ int PetRuntime::Tick() {
     ::QueryPerformanceCounter(&counter);
     return static_cast<double>(counter.QuadPart) * 1000000.0 / qpc_frequency;
   };
+  impl_->skip_present.clear();
   const std::int64_t now = static_cast<std::int64_t>(::GetTickCount64());
   static std::int64_t last_heartbeat_ms = 0;
   if (last_heartbeat_ms == 0) last_heartbeat_ms = now;
@@ -349,6 +352,7 @@ int PetRuntime::Tick() {
 
   int presented = 0;
   for (auto& window : impl_->windows) {
+    if (impl_->skip_present.count(window.view.id) != 0) continue;
     if (!window.producer || !window.window) continue;
     // 生产者允许两种用法：自己填尺寸，或沿用窗口尺寸（默认给窗口尺寸，方便“整窗画布”的合成器）。
     int width = window.bounds.w;
@@ -369,6 +373,10 @@ int PetRuntime::Tick() {
     if (ok) ++presented;
   }
   return presented;
+}
+
+void PetRuntime::SkipNextPresent(const std::string& petId) {
+  impl_->skip_present.insert(petId);
 }
 
 void PetRuntime::TakeFrameTimings(double* produce_us, double* present_us) {
@@ -416,6 +424,38 @@ bool PetRuntime::MoveWindow(const std::string& petId, platform::Rect bounds) {
     window.pet_rect.y += dy;
     window.window->SetBounds(bounds);
     return true;
+  }
+  return false;
+}
+
+namespace {
+// 缓存区域 = 宠物盒（画布坐标）。气泡/菜单出现时调用方不走缓存路径。
+platform::Rect PetRegionOf(const platform::Rect& bounds, const platform::Rect& pet_rect) {
+  return platform::Rect{pet_rect.x - bounds.x, pet_rect.y - bounds.y, pet_rect.w,
+                        static_cast<int>(pet_rect.h * 13.0 / 12.0)};
+}
+}  // namespace
+
+bool PetRuntime::PresentCachedFrame(const std::string& petId, int frameKey) {
+  for (auto& window : impl_->windows) {
+    if (window.view.id != petId || !window.window) continue;
+    const platform::Rect dest = PetRegionOf(window.bounds, window.pet_rect);
+    return window.window->PresentCached(frameKey, dest);
+  }
+  return false;
+}
+
+bool PetRuntime::CacheComposedFrame(const std::string& petId, int frameKey) {
+  for (auto& window : impl_->windows) {
+    if (window.view.id != petId || !window.window) continue;
+    if (window.canvas.empty()) return false;
+    const platform::Rect region = PetRegionOf(window.bounds, window.pet_rect);
+    platform::FrameView frame;
+    frame.bgra = window.canvas.data();
+    frame.width = window.bounds.w;
+    frame.height = window.bounds.h;
+    frame.stride = window.bounds.w * 4;
+    return window.window->CacheFrame(frameKey, frame, region);
   }
   return false;
 }

@@ -103,6 +103,15 @@ struct OverlayWindow::Impl {
   int bufferH = 0;
   UINT nextBufferIndex = 0;
 
+  // 帧缓存：每个 slot 一块「画布子区域」大小的纹理 + D2D 位图。
+  struct CacheEntry {
+    ComPtr<ID3D11Texture2D> texture;
+    ComPtr<ID2D1Bitmap1> bitmap;
+    int width = 0;
+    int height = 0;
+  };
+  std::vector<CacheEntry> frameCache;
+
   bool captureRequested = false;
   bool captureReady = false;
   std::vector<std::uint8_t> captured;
@@ -774,6 +783,118 @@ bool OverlayWindow::TakeCapture(std::vector<std::uint8_t>* bgra, int* width, int
 
 Point OverlayWindow::ClientOrigin() const {
   return IsValid() ? impl_->ClientOrigin() : Point{};
+}
+
+void OverlayWindow::ClearFrameCache() {
+  if (impl_) impl_->frameCache.clear();
+}
+
+int OverlayWindow::CachedFrameCount() const {
+  return impl_ ? static_cast<int>(impl_->frameCache.size()) : 0;
+}
+
+bool OverlayWindow::CacheFrame(int slot, const FrameView& frame, Rect region) {
+  if (!IsValid() || !frame.valid() || slot < 0) return false;
+  Impl& self = *impl_;
+  if (region.w <= 0 || region.h <= 0) return false;
+  if (region.x < 0 || region.y < 0 || region.x + region.w > frame.width ||
+      region.y + region.h > frame.height) {
+    return false;
+  }
+
+  // 子区域先拷成紧凑缓冲（D3D11_SUBRESOURCE_DATA 要求行距连续）。
+  const int stride = region.w * 4;
+  std::vector<std::uint8_t> packed(static_cast<std::size_t>(stride) * region.h);
+  const auto* source = static_cast<const std::uint8_t*>(frame.bgra);
+  for (int y = 0; y < region.h; ++y) {
+    const std::uint8_t* srcRow = source + static_cast<std::size_t>(region.y + y) * frame.stride +
+                                 static_cast<std::size_t>(region.x) * 4;
+    std::memcpy(packed.data() + static_cast<std::size_t>(y) * stride, srcRow,
+                static_cast<std::size_t>(stride));
+  }
+
+  if (static_cast<int>(self.frameCache.size()) <= slot) self.frameCache.resize(slot + 1);
+  Impl::CacheEntry& entry = self.frameCache[static_cast<std::size_t>(slot)];
+  const bool sameSize = entry.texture != nullptr && entry.width == region.w && entry.height == region.h;
+  if (!sameSize) {
+    entry.texture.Reset();
+    entry.bitmap.Reset();
+    D3D11_TEXTURE2D_DESC desc{};
+    desc.Width = static_cast<UINT>(region.w);
+    desc.Height = static_cast<UINT>(region.h);
+    desc.MipLevels = 1;
+    desc.ArraySize = 1;
+    desc.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+    desc.SampleDesc.Count = 1;
+    desc.Usage = D3D11_USAGE_DEFAULT;
+    desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+    D3D11_SUBRESOURCE_DATA data{};
+    data.pSysMem = packed.data();
+    data.SysMemPitch = static_cast<UINT>(stride);
+    if (FAILED(self.d3dDevice->CreateTexture2D(&desc, &data, &entry.texture))) return false;
+    entry.width = region.w;
+    entry.height = region.h;
+    if (self.d2dContext != nullptr) {
+      ComPtr<IDXGISurface> surface;
+      if (SUCCEEDED(entry.texture.As(&surface))) {
+        const D2D1_BITMAP_PROPERTIES1 props = D2D1::BitmapProperties1(
+            D2D1_BITMAP_OPTIONS_NONE,
+            D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED), 96.0f,
+            96.0f);
+        if (FAILED(self.d2dContext->CreateBitmapFromDxgiSurface(surface.Get(), &props,
+                                                               &entry.bitmap))) {
+          entry.bitmap.Reset();
+        }
+      }
+    }
+  } else {
+    const D3D11_BOX box{0, 0, 0, static_cast<UINT>(region.w), static_cast<UINT>(region.h), 1};
+    self.d3dContext->UpdateSubresource(entry.texture.Get(), 0, &box, packed.data(),
+                                       static_cast<UINT>(stride), 0);
+  }
+  return true;
+}
+
+bool OverlayWindow::PresentCached(int slot, Rect dest) {
+  if (!IsValid() || slot < 0) return false;
+  Impl& self = *impl_;
+  if (static_cast<int>(self.frameCache.size()) <= slot) return false;
+  Impl::CacheEntry& entry = self.frameCache[static_cast<std::size_t>(slot)];
+  if (entry.texture == nullptr) return false;
+
+  UINT index = self.nextBufferIndex;
+  if (self.swapchain3 != nullptr) {
+    const UINT current = self.swapchain3->GetCurrentBackBufferIndex();
+    if (current < kSwapChainBufferCount && self.backBuffers[current] != nullptr) index = current;
+  }
+  ID3D11Texture2D* backBuffer = self.backBuffers[index].Get();
+  if (backBuffer == nullptr) return false;
+
+  if (self.canvasReady && self.d2dContext != nullptr && self.canvasBitmap != nullptr &&
+      entry.bitmap != nullptr) {
+    self.d2dContext->SetTarget(self.canvasBitmap.Get());
+    self.d2dContext->BeginDraw();
+    self.d2dContext->SetTransform(D2D1::Matrix3x2F::Identity());
+    self.d2dContext->Clear(nullptr);
+    const D2D1_RECT_F dst = D2D1::RectF(static_cast<float>(dest.x), static_cast<float>(dest.y),
+                                        static_cast<float>(dest.x + dest.w),
+                                        static_cast<float>(dest.y + dest.h));
+    self.d2dContext->DrawBitmap(entry.bitmap.Get(), &dst, 1.0f,
+                                D2D1_BITMAP_INTERPOLATION_MODE_NEAREST_NEIGHBOR, nullptr);
+    const HRESULT drawHr = self.d2dContext->EndDraw();
+    self.d2dContext->SetTarget(nullptr);
+    if (FAILED(drawHr)) {
+      self.lastError = drawHr;
+      return false;
+    }
+    self.d3dContext->CopyResource(backBuffer, self.canvasTexture.Get());
+  } else {
+    return false;
+  }
+
+  if (FAILED(self.swapchain->Present(0, 0))) return false;
+  self.nextBufferIndex = (index + 1) % kSwapChainBufferCount;
+  return true;
 }
 
 std::wstring OverlayWindow::AdapterName() const { return impl_->adapterName; }

@@ -78,6 +78,13 @@ class PetRuntime {
   /// 按窗口矩形移动窗口（物理像素）；窗口内的宠物盒位置保持相对不变。
   bool MoveWindow(const std::string& petId, platform::Rect bounds);
 
+  /// 性能：尝试用「已缓存的这一帧」直接呈现（跳过解码/合成/命中扫描）。
+  /// frameKey 是调用方给的帧标识（同一段动画里同一帧 = 同一个 key）；返回 true 表示已呈现。
+  bool PresentCachedFrame(const std::string& petId, int frameKey);
+
+  /// 性能：把刚合成好的画布按「宠物区域」缓存进 slot（frameKey）。
+  bool CacheComposedFrame(const std::string& petId, int frameKey);
+
   /// 自检：读回某只宠物最近一次 Present 的画布（BGRA，stride = width*4）。
   bool CaptureFrame(const std::string& petId, std::vector<std::uint8_t>* pixels, int* width,
                     int* height);
@@ -90,6 +97,9 @@ class PetRuntime {
 
   /// 给某只宠物注入帧生产者；未注入时窗口保持全透明（调试用）。
   void SetFrameProducer(const std::string& petId, FrameProducer producer);
+
+  /// 这一拍跳过某只宠物的 Present（走帧缓存路径时用；下一拍自动恢复）。
+  void SkipNextPresent(const std::string& petId);
 
   /// 主循环每拍调用：向所有窗口 Present 新帧。返回本次实际 Present 的窗口数。
   /// 内部每秒检查一次配置文件 mtime（configVersion）；变了就按最新配置重建窗口——

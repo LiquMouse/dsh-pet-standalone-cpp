@@ -63,9 +63,23 @@ class PetAnimation {
   /// 从动画池随机播一个：pool ∈ {"drag","clicks","turn","idle","sleep","wake"}。
   void PlayPool(std::string_view pool);
 
+  /// 睡眠/被吵醒动画名（events.sleep[0][0] / events.wake[0][0]；未配置返回空）。
+  std::string SleepClipName() const;
+  std::string WakeClipName() const;
+  /// 播睡眠 / 被吵醒（成功返回 true）。
+  bool PlaySleepClip();
+  bool PlayWakeClip();
+
   /// 工作状态档位（thinking/working/result/waiting/success/error/compacting/subagent；空串 = 空闲）。
   /// 档位变化时切到 events.workStatus 对应动画。
   void SetWorkState(std::string state);
+
+  /// 当前帧标识（同一段动画里同一帧 = 同一个非负整数；-1 = 解码器未就绪）。
+  /// 配合 PetRuntime 的帧缓存使用：key 相同则可以跳过解码/合成直接呈现。
+  int FrameKey() const;
+
+  /// 这一拍是否「只有宠物在动、没有气泡/菜单」——只有这种情况才允许走帧缓存。
+  bool Cacheable() const;
 
   /// 距下一帧还有多少毫秒（-1 = 无可用帧/未打开）；主循环据此决定睡多久。
   std::int64_t MsUntilNextFrame() const;

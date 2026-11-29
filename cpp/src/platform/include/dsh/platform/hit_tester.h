@@ -63,16 +63,25 @@ class HitTester {
   int Threshold() const { return threshold_; }
   /// 不透明包围盒（客户区坐标）；无命中像素时为 {0,0,0,0}。
   const Rect& OpaqueBounds() const { return opaqueBounds_; }
-  /// 命中掩码只读视图（宽×高，1 = 命中）。
-  std::span<const std::uint8_t> Mask() const { return mask_; }
+  /// 命中掩码只读视图（宽×高，1 = 命中）。惰性：第一次调用前会顺手把掩码算出来。
+  std::span<const std::uint8_t> Mask();
+
+  /// 掩码是否已经算过（验收/性能诊断用）。
+  bool MaskReady() const { return !maskDirty_; }
 
  private:
-  std::vector<std::uint8_t> mask_;
+  /// 惰性掩码：SetFrame 只把 alpha 存下来（一次 memcpy），真正扫描推迟到第一次命中查询。
+  /// WM_NCHITTEST 只在鼠标移动/点击时发生，稳态下每帧省掉一次全幅扫描（实测 ~1.1ms/帧）。
+  void EnsureMask() const;
+
+  mutable std::vector<std::uint8_t> mask_;
+  mutable std::vector<std::uint8_t> alpha_;
+  mutable bool maskDirty_ = false;
   int width_ = 0;
   int height_ = 0;
   int threshold_ = 128;
   bool hasFrame_ = false;
-  Rect opaqueBounds_{};
+  mutable Rect opaqueBounds_{};
 };
 
 /// 画布坐标 → 客户区像素的命中盒换算（legacy pointer-target.js spriteHitRect 的等价物）。

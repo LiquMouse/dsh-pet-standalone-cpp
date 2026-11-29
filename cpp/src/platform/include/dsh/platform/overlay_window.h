@@ -114,6 +114,17 @@ class OverlayWindow {
   /// 没有可用结果时返回 false。
   bool TakeCapture(std::vector<std::uint8_t>* bgra, int* width, int* height);
 
+  /// ---- 帧缓存（性能）----
+  /// 把已经合成好的画布子区域（region，帧坐标）缓存成 GPU 纹理。slot 由调用方分配
+  /// （同一次播放里同一帧复用同一个 slot）。缓存命中后，重播这一帧只需要 PresentCached，
+  /// 跳过解码、合成与全幅命中扫描——这是空闲 CPU 达标的关键路径。
+  bool CacheFrame(int slot, const FrameView& frame, Rect region);
+  /// 把缓存过的 slot 贴到画布 (dest，画布坐标) 并呈现。命中掩码保持上一次 SetFrame 的结果
+  /// （同一段动画的身体轮廓不变；旧版也是固定命中盒）。
+  bool PresentCached(int slot, Rect dest);
+  void ClearFrameCache();
+  int CachedFrameCount() const;
+
   /// 自检用：窗口客户区左上角的屏幕坐标（物理像素）。
   Point ClientOrigin() const;
 

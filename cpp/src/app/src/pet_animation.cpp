@@ -246,6 +246,36 @@ void PetAnimation::PlayNamed(std::string name) {
   impl_->OpenClip(name, &error);
 }
 
+std::string PetAnimation::SleepClipName() const {
+  if (impl_ == nullptr) return {};
+  const auto& pool = impl_->playlist.Library().events.sleep;
+  if (pool.empty() || pool.front().candidates.empty()) return {};
+  return pool.front().candidates.front();
+}
+
+std::string PetAnimation::WakeClipName() const {
+  if (impl_ == nullptr) return {};
+  const auto& pool = impl_->playlist.Library().events.wake;
+  if (pool.empty() || pool.front().candidates.empty()) return {};
+  return pool.front().candidates.front();
+}
+
+bool PetAnimation::PlaySleepClip() {
+  if (impl_ == nullptr) return false;
+  const std::string name = impl_->playlist.PlaySleep();
+  if (name.empty()) return false;
+  std::string error;
+  return impl_->OpenClip(name, &error);
+}
+
+bool PetAnimation::PlayWakeClip() {
+  if (impl_ == nullptr) return false;
+  const std::string name = impl_->playlist.PlayWake();
+  if (name.empty()) return false;
+  std::string error;
+  return impl_->OpenClip(name, &error);
+}
+
 void PetAnimation::PlayPool(std::string_view pool) {
   if (impl_ == nullptr) return;
   const auto& lib = impl_->playlist.Library();
@@ -398,6 +428,16 @@ bool PetAnimation::Produce(std::vector<std::uint8_t>* bgra, int* width, int* hei
   *width = canvas_width;
   *height = canvas_height;
   return true;
+}
+
+int PetAnimation::FrameKey() const {
+  if (impl_ == nullptr || !impl_->decoder.IsOpen()) return -1;
+  return impl_->decoder.CurrentFrameIndex();
+}
+
+bool PetAnimation::Cacheable() const {
+  if (impl_ == nullptr) return false;
+  return !impl_->menuOpen && impl_->bubbleText.empty();
 }
 
 std::int64_t PetAnimation::MsUntilNextFrame() const {

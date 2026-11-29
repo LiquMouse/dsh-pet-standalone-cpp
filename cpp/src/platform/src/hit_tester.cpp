@@ -14,24 +14,33 @@ void HitTester::SetFrame(const std::uint8_t* bgra, int width, int height, int st
   }
   const int thr = std::clamp(threshold, 1, 255);
   const std::size_t need = static_cast<std::size_t>(width) * static_cast<std::size_t>(height);
-  if (mask_.size() != need) {
-    mask_.assign(need, 0);
+  if (alpha_.size() != need) alpha_.assign(need, 0);
+  // 只抽 alpha 通道（一次顺序 memcpy 量级），掩码推迟到第一次命中查询再算。
+  for (int y = 0; y < height; ++y) {
+    const std::uint8_t* row = bgra + static_cast<std::size_t>(y) * static_cast<std::size_t>(stride);
+    std::uint8_t* out = alpha_.data() + static_cast<std::size_t>(y) * static_cast<std::size_t>(width);
+    for (int x = 0; x < width; ++x) out[x] = row[x * 4 + 3];
   }
   width_ = width;
   height_ = height;
   threshold_ = thr;
   hasFrame_ = true;
+  maskDirty_ = true;
+}
 
-  int minX = width;
-  int minY = height;
+void HitTester::EnsureMask() const {
+  if (!maskDirty_ || !hasFrame_ || width_ <= 0 || height_ <= 0) return;
+  const std::size_t need = static_cast<std::size_t>(width_) * static_cast<std::size_t>(height_);
+  if (mask_.size() != need) mask_.assign(need, 0);
+  int minX = width_;
+  int minY = height_;
   int maxX = -1;
   int maxY = -1;
-  for (int y = 0; y < height; ++y) {
-    const std::uint8_t* row = bgra + static_cast<std::size_t>(y) * static_cast<std::size_t>(stride);
-    std::uint8_t* out = mask_.data() + static_cast<std::size_t>(y) * static_cast<std::size_t>(width);
-    for (int x = 0; x < width; ++x) {
-      const std::uint8_t a = row[x * 4 + 3];
-      const std::uint8_t hit = (a >= thr) ? 1 : 0;
+  for (int y = 0; y < height_; ++y) {
+    const std::uint8_t* row = alpha_.data() + static_cast<std::size_t>(y) * static_cast<std::size_t>(width_);
+    std::uint8_t* out = mask_.data() + static_cast<std::size_t>(y) * static_cast<std::size_t>(width_);
+    for (int x = 0; x < width_; ++x) {
+      const std::uint8_t hit = (row[x] >= threshold_) ? 1 : 0;
       out[x] = hit;
       if (hit) {
         minX = std::min(minX, x);
@@ -41,11 +50,14 @@ void HitTester::SetFrame(const std::uint8_t* bgra, int width, int height, int st
       }
     }
   }
-  if (maxX < 0) {
-    opaqueBounds_ = Rect{};
-  } else {
-    opaqueBounds_ = Rect{minX, minY, maxX - minX + 1, maxY - minY + 1};
-  }
+  opaqueBounds_ =
+      maxX < 0 ? Rect{} : Rect{minX, minY, maxX - minX + 1, maxY - minY + 1};
+  maskDirty_ = false;
+}
+
+std::span<const std::uint8_t> HitTester::Mask() {
+  EnsureMask();
+  return mask_;
 }
 
 void HitTester::SetOpaque(int width, int height) {
@@ -59,11 +71,14 @@ void HitTester::SetOpaque(int width, int height) {
   width_ = width;
   height_ = height;
   hasFrame_ = true;
+  maskDirty_ = false;
   opaqueBounds_ = Rect{0, 0, width, height};
 }
 
 void HitTester::Clear() {
   mask_.clear();
+  alpha_.clear();
+  maskDirty_ = false;
   width_ = 0;
   height_ = 0;
   hasFrame_ = false;
@@ -71,6 +86,7 @@ void HitTester::Clear() {
 }
 
 bool HitTester::HitTestClient(Point clientPoint) const {
+  EnsureMask();
   if (!hasFrame_) return false;
   if (!Contains(opaqueBounds_, clientPoint)) return false;
   const std::size_t index = static_cast<std::size_t>(clientPoint.y) *

@@ -15,6 +15,7 @@
 #include <fstream>
 #include <functional>
 #include <map>
+#include <set>
 #include <memory>
 #include <optional>
 #include <variant>
@@ -23,6 +24,7 @@
 #include "dsh/app/pet_animation.h"
 #include "dsh/app/pet_motion.h"
 #include "dsh/pet/behavior/physics.hpp"
+#include "dsh/pet/behavior/sleep.hpp"
 #include "dsh/app/ui_backend.h"
 #include "dsh/ui/chat_window.h"
 #include "dsh/ui/settings_window.h"
@@ -318,6 +320,10 @@ int Run(HINSTANCE instance, const AppOptions& options) {
     std::map<std::string, std::pair<int, int>> motion_margins;  // (marginL, marginT) 物理像素
     // 右键「动作」菜单：每只宠物可点播的动画名（去重、首次出现顺序）。
     std::map<std::string, std::vector<std::string>> animation_names;
+    // 超时睡觉/被吵醒状态机（behavior 纯逻辑）：每只宠物一个。
+    std::map<std::string, std::shared_ptr<dsh::pet::behavior::SleepController>> sleepers;
+    std::map<std::string, std::shared_ptr<PetAnimation>> animation_by_id;
+    std::map<std::string, std::set<int>> cached_frame_keys;
     double motion_scale = 1.0;
     std::int64_t last_motion_tick_ms = 0;
     std::function<void()> poll_state;
@@ -433,12 +439,23 @@ int Run(HINSTANCE instance, const AppOptions& options) {
                 if (button == 1) {
                     if (!down) return;
                     // 右键：在光标处弹「动作」菜单（画布坐标）。
+                    // 菜单锚点夹进画布：动画池可能有一二十项，按光标弹会被窗口下沿裁掉。
+                    // 行高约 38px（overlay 的 MENU_CSS 口径）；保守按 40px 估，留 12px 边距。
+                    const double row_height = 40.0;
+                    const double menu_height = row_height * static_cast<double>(names.size()) + 24.0;
+                    platform::Point anchor = canvas;
+                    if (anchor.y + menu_height > bounds.h - 12) {
+                        const double shifted = bounds.h - 12 - menu_height;
+                        anchor.y = shifted < 12 ? 12 : static_cast<int>(std::lround(shifted));
+                    }
+                    if (anchor.x + 220 > bounds.w - 12) anchor.x = bounds.w - 232;
+                    if (anchor.x < 12) anchor.x = 12;
                     std::vector<dsh::pet::overlay::MenuItem> items;
                     items.reserve(names.size());
                     for (std::size_t index = 0; index < names.size(); ++index) {
                         items.push_back({names[index], static_cast<int>(index), true});
                     }
-                    animation->SetMenu(std::move(items), canvas);
+                    animation->SetMenu(std::move(items), anchor);
                     return;
                 }
                 if (button != 0) return;
@@ -471,6 +488,25 @@ int Run(HINSTANCE instance, const AppOptions& options) {
                 return animation->HitTestMenu(canvas) >= 0;
             };
             pets.SetPointerCallbacks(info.id, std::move(pointer_callbacks));
+
+            // 超时睡觉：sleepAfterSec 来自该条目配置（默认 30s）；睡眠/被吵醒动画取 events.sleep/wake。
+            double sleep_after_sec = 30.0;
+            try {
+                const auto entry_value = dsh::host::Json::parse(entry_json);
+                if (const auto it = entry_value.find("sleepAfterSec");
+                    it != entry_value.end() && it->is_number()) {
+                    sleep_after_sec = it->get<double>();
+                }
+            } catch (const std::exception&) {
+            }
+            dsh::pet::behavior::SleepController::Config sleep_config;
+            sleep_config.sleep_after_sec = sleep_after_sec;
+            sleep_config.pick_sleep_anim = [animation]() { return animation->SleepClipName(); };
+            sleep_config.pick_wake_anim = [animation]() { return animation->WakeClipName(); };
+            auto sleeper = std::make_shared<dsh::pet::behavior::SleepController>(sleep_config);
+            sleeper->arm(static_cast<double>(::GetTickCount64()));
+            sleepers[info.id] = sleeper;
+            animation_by_id[info.id] = animation;
             pets.SetFrameProducer(info.id, MakeAnimationProducer(animation));
             animations.emplace_back(info.id, std::move(animation));
             ++running;
@@ -486,8 +522,7 @@ int Run(HINSTANCE instance, const AppOptions& options) {
                 }
                 for (auto& [id, animation] : animations) {
                     if (id != info.id) continue;
-                    animation->SetMenu(std::move(items), platform::Point{info.bounds.w / 2,
-                                                                     info.bounds.h / 3});
+                    animation->SetMenu(std::move(items), platform::Point{20, 20});
                     break;
                 }
             }
@@ -770,6 +805,8 @@ int Run(HINSTANCE instance, const AppOptions& options) {
         const double before_poll_us = probe.active ? QpcMicros() : 0.0;
         const std::int64_t tick_start_ms = static_cast<std::int64_t>(::GetTickCount64());
         const double tick_start_us = probe.active ? QpcMicros() : 0.0;
+        // 注意：GPU 帧缓存实测是负收益（62 帧 × 486KB 显存导致 WDDM 换页，CPU 反升到 15.9%），
+        // 已回退。platform 的 CacheFrame/PresentCached 保留给「少帧 + 命中率高」的场景，默认不用。
         const int presented_now = pets.Tick();
 
         // 运动推进：拖拽弹簧 / 抛掷飞行 → 移动窗口（窗口原点 = 宠物盒 - 余量）。
@@ -789,10 +826,39 @@ int Run(HINSTANCE instance, const AppOptions& options) {
                 bounds.x = static_cast<int>(std::lround(motion->x() * motion_scale)) - margin.first;
                 bounds.y = static_cast<int>(std::lround(motion->y() * motion_scale)) - margin.second;
                 pets.MoveWindow(id, bounds);
+                if (const auto sleeper_it = sleepers.find(id); sleeper_it != sleepers.end()) {
+                    (void)sleeper_it;
+                }
                 for (auto& [animation_id, animation] : animations) {
                     if (animation_id != id) continue;
                     if (step.landed) animation->PlayPool("idle");
                     break;
+                }
+            }
+        }
+
+        // 睡眠状态机：条件（有工作任务/拖拽/菜单/聊天窗）会阻止进睡；到点播睡眠动画。
+        if (!sleepers.empty()) {
+            const double sleep_now = static_cast<double>(::GetTickCount64());
+            for (auto& [id, sleeper] : sleepers) {
+                dsh::pet::behavior::SleepController::Conditions conditions;
+                conditions.work_state = !applied_work_state.empty();
+                if (const auto motion_it = motions.find(id); motion_it != motions.end()) {
+                    conditions.dragging = motion_it->second->dragging();
+                }
+                if (const auto animation_it = animation_by_id.find(id);
+                    animation_it != animation_by_id.end()) {
+                    conditions.menu_open = animation_it->second->MenuOpen();
+                }
+                conditions.chat_open = false;
+                sleeper->set_conditions(conditions);
+                const auto outcome = sleeper->tick(sleep_now);
+                if (outcome.action == dsh::pet::behavior::SleepController::Action::Sleep) {
+                    if (const auto animation_it = animation_by_id.find(id);
+                        animation_it != animation_by_id.end()) {
+                        animation_it->second->PlaySleepClip();
+                        DSH_LOG_INFO("pet {} entered sleep", id);
+                    }
                 }
             }
         }
