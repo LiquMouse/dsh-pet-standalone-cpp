@@ -193,6 +193,16 @@ Date/Author: 2026-11-29/lead
 - **数据迁移**：首启按旧版三处候选接管，只复制不移动；`DSH_PET_SKIP_MIGRATION=1` 与旧版一致。
 - **单测**：`ctest` 260/260 通过（Release）。
 
+### 最终自检（2026-11-29 10:5xZ，Release HEAD）
+
+    [win-build] OK: D:\dsh-pet-standalone-cpp\build\windows-x64\dsh-pet-ng.exe
+    100% tests passed out of 260          （Total Test time 30.45s）
+    contract diff: 0 differences          （27 条用例逐条 PASS，residual processes: none）
+    verify-clips: total=128 decoded=128 with_alpha=128 frames=25101 failures=0
+    package-smoke summary: 24/24 checks passed
+    perf（1 宠）: first_frame_ms=16 worst_frame_ms=16 私有工作集 33.2MiB cpu_pct=3.91
+    perf（4 宠）: 私有工作集 79.7MiB worst_frame_ms=16
+
 ### 未达成 / 已知缺口
 
 - **空闲 CPU 3.91%（目标 ≤1%）**：已量化到 1.0ms/帧的解码成本 × 12fps 即 1.2%，是当前设计的硬下限；GPU 帧缓存实测负收益已回退。详见 `docs/acceptance.md` F2。
