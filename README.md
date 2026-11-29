@@ -1,5 +1,10 @@
 # dsh-petNG 🐾
 
+> **2.x 原生重写（进行中）**：本仓库正在把 Electron 版改写为 C++/Win32 原生应用，代码在 `cpp/`，
+> 构建与运行见 [`docs/build.md`](docs/build.md)，设计与调试开关见 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)，
+> 故障排查见 [`docs/TROUBLESHOOTING.md`](docs/TROUBLESHOOTING.md)，验收矩阵见 [`docs/acceptance.md`](docs/acceptance.md)。
+> 下文（Electron 部分）仍是 1.x 的行为规格，2.x 保持同一套 HTTP 契约与数据目录。
+
 <p align="center">
   <img alt="platform" src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-8A2BE2">
   <img alt="runtime" src="https://img.shields.io/badge/runtime-Electron%2043-47848F">

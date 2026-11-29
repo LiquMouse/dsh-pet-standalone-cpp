@@ -27,7 +27,10 @@
 - [x] (2026-11-29 03:21Z) M5 宠物行为：commit d49667c/d5949c5，behavior 模块 94 条用例全绿；旧版 TS 金标（node 直跑 legacy src/shared）对齐到 1e-9，docs/behavior-port.md 有逐条对照。
 - [x] (2026-11-29 05:09Z) M6 宠物层表现：状态 → 表现链路打通——`/state` 的 pets.<id>.say 写进 DWrite 气泡、pets.<id>.anim 点播、sections.workStatus 切 events.workStatus 档位动画；证据 docs/acceptance/2026-11-29/m6-bubble-and-workstatus.png（气泡显示“主人，测试气泡来了”，宠物切到“敲代码”档）。
 - [x] (2026-11-29 06:17Z) M6 原生控件 UI：ui 交付设置窗/聊天窗/托盘（commit ff917a9，22 用例），app 用 HostSettingsBackend/HostChatBackend/HostTrayBackend 适配器全部接通（commit 584c91c）；设置窗读到 host 配置 5353 字节、聊天窗载入 memory 历史、托盘安装成功；IME/Tab/高对比度三项由 ui 在真实桌面验收（docs/ui-acceptance-assets/）。
-- [ ] M4b/M6 性能验收（进行中）：docs/spikes/app-perf.md 记录全链路实测——首帧 15ms ✓、最差帧 16–47ms ✓、私有工作集 33.2MiB ✓；**空闲 CPU 8.6–9.1% 未达标**（已排除 Present 频率因素，下轮定位），四宠内存未测。
+- [x] (2026-11-29 10:25Z) 性能验收（部分）：首帧 16ms ✓、最差帧 16ms ✓、单宠私有工作集 33.2MiB ✓、四宠 79.7MiB ✓；空闲 CPU 由 6.9% 优化到 **3.91%**（命中掩码惰性化），但**未达 ≤1%**——解码 1.0ms/帧 × 12fps 已是 1.2% 硬下限，详见 docs/acceptance.md F2。
+- [x] (2026-11-29 10:27Z) M8 打包：从 HEAD 重打 portable zip（396.4MiB）与 Inno setup（397.9MiB），`package-smoke` 24/24 PASS（安装→写数据→覆盖升级保数据→静默卸载→目录与注册项清理）。
+- [x] (2026-11-29 10:35Z) M9 文档：README 顶部加 2.x 说明，新增 docs/ARCHITECTURE.md、docs/TROUBLESHOOTING.md、docs/acceptance.md（验收矩阵 + 性能/打包实测记录），本文件补 Outcomes & Retrospective。
+- [ ] M9 收尾（进行中）：验收矩阵 A/B/D/E 的逐条实跑记录、Toast/更新检查接到应用、legacy 处置决策落地。
 - [x] (2026-11-29 03:31Z) M7 系统集成（模块层）：commit c131015，cpp/src/system 自启/Toast/更新检查/崩溃 dump/退出 hook，21 条用例；真实 HKCU 写入与 AV→dump 端到端通过。app 已接 InstallCrashHandler 与 ShutdownHooks；/shutdown 触发退出仍需 host 回调（已交 protocol-b）。
 - [ ] M2 HTTP 宿主与领域模型（未开始）。
 - [ ] M3 DComp 宠物窗 spike 与正式实现（未开始）。
@@ -176,6 +179,36 @@ Rationale: 多名成员并行时不能让所有人改同一个顶层构建文件
 Date/Author: 2026-11-29/lead
 
 ## Outcomes & Retrospective
+
+（阶段性记录，2026-11-29；最终结论在发布时补完）
+
+### 已达成（都有实测证据）
+
+- **契约**：`scripts/contract-diff.ps1 -Exe build/windows-x64/dsh-pet-ng.exe` → 27/27 PASS、`contract diff: 0 differences`；对旧版 `-Self` 同样 0 差异。
+- **窗口层**：DComp + 逐像素 alpha + 逐点穿透 + 置顶看门狗（3935ms 内重钉）+ 双屏 96/144 DPI 定位正确，焦点从不被抢（spike 报告 `docs/spikes/dcomp-spike.md`）。
+- **动画**：128 段 WebM 全部转成动态 WebP，桌面上跑真实解码 + 合成 + 呈现（`docs/acceptance/2026-11-29/m4-animated-pet-over-desktop.png`）。
+- **性能**（Release，1 宠）：首帧 16ms、最差帧 16ms、单宠私有工作集 33.2MiB、四宠 79.7MiB——全部达标。
+- **UI**：设置窗（读宿主配置）、聊天窗（RichEdit + 历史）、托盘菜单接通；中文输入法/Tab 导航/高对比度由 ui 成员在真实桌面验收（`docs/ui-acceptance-assets/`）。
+- **打包**：便携 zip 396.4MiB 与 Inno 安装包 397.9MiB，`package-smoke` 24/24（安装→升级保数据→卸载清理）。
+- **数据迁移**：首启按旧版三处候选接管，只复制不移动；`DSH_PET_SKIP_MIGRATION=1` 与旧版一致。
+- **单测**：`ctest` 260/260 通过（Release）。
+
+### 未达成 / 已知缺口
+
+- **空闲 CPU 3.91%（目标 ≤1%）**：已量化到 1.0ms/帧的解码成本 × 12fps 即 1.2%，是当前设计的硬下限；GPU 帧缓存实测负收益已回退。详见 `docs/acceptance.md` F2。
+- 右键「动作」菜单：已能真实弹窗并点播（截图证据），但长菜单需要滚动/分页（当前按行高把锚点夹进画布，16 项能完整显示；继续增加到 30+ 项会被截断）。
+- Toast 通知、更新检查、开机自启的模块与单测已完成（`cpp/src/system`），**应用内尚未接到托盘/设置窗**（模块级证据在 `docs/system-integration.md`）。
+- 干净虚拟机上的安装/升级/卸载由本机 `package-smoke` 自动化覆盖，未在独立 VM 复跑。
+- legacy 源码（根目录 `src/`、`assets/webm/` 等）暂时保留：golden 夹具需要用旧版重新录制，M8 之前不动（见 Decision Log）。
+
+### 事后看，哪些决策是对的 / 错的
+
+- 对：把契约夹具（M0）放在最前面，后面所有实现都有唯一对照，contract-diff 一次就抓到“迁移污染隔离目录”这类隐蔽问题。
+- 对：平台层与素材层先做 spike（DComp、WebP），早点知道 D2D 不能在合成后台缓冲上直接建 target。
+- 对：契约差分的 `DSH_PET_SKIP_MIGRATION=1` 与旧版对齐——否则夹具读到真实用户数据，永远修不好。
+- 错：早期过度信任“空闲 CPU ≤1% 在现有渲染路径可达”，没有先做每帧成本拆解；实际解码下限就超线，属于目标设定时缺数据。
+- 错：一度用本地计数器管理 flip-model 后台缓冲，造成整窗频闪，浪费了一轮排查（正确做法已在 Decision Log 记为硬约束）。
+
 
 尚未开始（2026-11-28）。M9 完成后在这里补：实际达成的体积、内存、启动时间、契约差异、遗留缺口，以及哪些决策事后看是错的。
 
