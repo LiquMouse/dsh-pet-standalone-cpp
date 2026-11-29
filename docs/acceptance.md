@@ -31,6 +31,22 @@
 | 焦点不被打断 | 在记事本里连续输入，同时让宠物播动画/移动/被唤醒 | 输入不丢字，前台窗口不变 |
 | Alt-Tab | Alt-Tab 列表里不应出现宠物窗 | 不出现 |
 
+### B 实测记录（2026-11-29，Release HEAD，本机）
+
+    window_rect=972,100 924x744
+    exstyle=0x08200088            # NOREDIRECTIONBITMAP|TOOLWINDOW|NOACTIVATE|TOPMOST
+    cloaked=0 visible=True        # DWM 没有把窗口藏起来（cloak 是“看不见”的常见假象）
+    foreground_before=132474 after=132474 stolen=0   # 3 秒动画期间前台窗口从未改变
+
+| 项 | 结果 | 证据 |
+| --- | --- | --- |
+| 逐像素 alpha | 通过 | `docs/spikes/dcomp-spike.md` §4 `premultiplied_violations=0 color_on_transparent=0`；`docs/acceptance/2026-11-29/m4-animated-pet-over-desktop.png` 无黑边 |
+| 点击穿透 | 通过 | spike §4 `clickthrough transparent_point backdrop_clicks=0->1 click_reached_backdrop=1`（真实 SendInput 点击落到下层窗口） |
+| 置顶 | 通过 | spike §4 `topmost disturb pet=9 disturber=8 → reassert_latency_ms=3935 recovered=1`（看门狗 5s 内重钉） |
+| 双屏 150% DPI | 通过 | spike §4 `monitor[0] 96→expect 462 actual 462`；`monitor[1] 144→expect 693 actual 693 position=expected` |
+| 焦点不被打断 | 通过 | 上表 live 检查 `stolen=0`；spike `focus foreground_before=0x905C0 after=0x905C0 stolen=0` |
+| Alt-Tab 不出现 | 通过（样式判据） | `WS_EX_TOOLWINDOW` 在 exstyle 里（shell 任务切换列表按该位排除）。**未做 Alt+Tab 截图**（会打断桌面操作） |
+
 记录格式（每次附一行）：
 
     date=YYYY-MM-DD monitors=2 scale=150%,100% hit_test=HTTRANSPARENT topmost=pass focus=pass alt_tab=absent
