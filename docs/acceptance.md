@@ -136,8 +136,10 @@
 
 | 产物 | 大小 | SHA256 |
 | --- | --- | --- |
-| dist/dsh-pet-ng-2.0.0-win-x64-portable.zip | 396.4 MiB (415,699,266 B) | bce4ee95c8503b765697a268649429037c82e5e871fdde7312b1d1d2d6f584a1 |
-| dist/dsh-pet-ng-2.0.0-win-x64-setup.exe | 397.9 MiB (417,235,396 B) | d4b02f2328d255126d72c9547d417f46823798324c463650a7475561280681c0 |
+| dist/dsh-pet-ng-2.0.0-win-x64-portable.zip | 396.4 MiB (415,704,336 B) | e7f7cdbd5a58f44725c5e34ff1c49ad875bf43f1a23812c0ed76a193c6f6e138 |
+| dist/dsh-pet-ng-2.0.0-win-x64-setup.exe | 397.9 MiB (417,238,109 B) | b99793ebf093044563adf4960e6746c70ab25bd680892e62b31deaf5f8b085c1 |
+
+（HEAD 8c0b07d 重打；此前的 bce4ee95 / d4b02f23 是格式化与启动修复之前的产物，已作废。）
 
 `scripts/package-smoke.ps1` → **24/24 PASS**（便携版启动 + /health、安装到临时目录、写入假 data、
 覆盖升级后 data 保留、静默卸载、安装目录与 data 一起删除、卸载注册项移除）。
