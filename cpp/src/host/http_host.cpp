@@ -275,6 +275,11 @@ bool HttpHost::Start() {
     impl.running = true;
     httplib::Server* active = impl.server.get();
     impl.thread = std::thread([active] { active->listen_after_bind(); });
+    // 必须等监听线程真正进入 accept 循环再返回：httplib 的 stop() 只在 is_running_ 为真时
+    // 才关闭监听 socket。若 Start() 之后立刻 Stop()（测试或 /shutdown 抢在同一毫秒），
+    // stop() 会什么都不做，listen 线程永远阻塞在 accept 上，join() 就挂死。
+    // 本机实测：http_host_port_scan_falls_forward 因此偶发挂起 30s+。
+    impl.server->wait_until_ready();
     if (impl.options.log) {
         impl.options.log(LogLevel::kInfo, "本地服务已监听 http://127.0.0.1:" + std::to_string(bound) + "/");
     }
