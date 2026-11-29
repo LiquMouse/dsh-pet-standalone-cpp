@@ -2,6 +2,7 @@
   "name": "dsh-pet-ng",
   "version-string": "2.0.0",
   "description": "Native Win32 rewrite of the dsh-pet-ng desktop pet.",
+  "builtin-baseline": "84bab45d415d22042bd0b9081aea57f362da3f35",
   "dependencies": [
     "libwebp",
     {

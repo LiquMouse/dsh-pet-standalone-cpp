@@ -67,6 +67,9 @@ set "ROOT=%CD%"
 set "CPP_DIR=%ROOT%\cpp"
 
 rem ----------------------------- MSVC environment ----------------------------
+rem vcvars64.bat 会覆盖 VCPKG_ROOT（VS 自带 vcpkg）。CI 里我们显式给了 C:\vcpkg，
+rem 所以先把调用方的值存下来，vcvars 之后再恢复，否则会用到要求 baseline 的 VS 实例。
+set "CALLER_VCPKG_ROOT=%VCPKG_ROOT%"
 set "VCVARS=%DSH_VCVARS%"
 if defined VCVARS goto have_vcvars
 if exist "%ProgramFiles%\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvars64.bat" set "VCVARS=%ProgramFiles%\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvars64.bat"
@@ -87,6 +90,28 @@ if errorlevel 1 (
     echo [win-build] ERROR: vcvars64.bat failed
     goto fail
 )
+
+if defined CALLER_VCPKG_ROOT (
+    set "VCPKG_ROOT=%CALLER_VCPKG_ROOT%"
+    echo [win-build] VCPKG_ROOT restored to caller value: "%VCPKG_ROOT%"
+)
+
+rem ------------------------------- generator ---------------------------------
+rem 预设里写死过 "Visual Studio 17 2022"，而 CI runner 只有 VS 18，导致
+rem "could not find any instance of Visual Studio"。这里按本机实际安装的最高版本覆盖 -G。
+set "GEN=%DSH_CMAKE_GENERATOR%"
+if defined GEN goto have_gen
+rem cmake --help 里默认生成器那一行以 "* " 开头（= 本机已安装的最高 VS）；
+rem 其余候选行才以两个空格开头，所以只认带星号的那行，取到 "Visual Studio NN YYYY" 为止。
+set "GENLINE="
+for /f "usebackq delims=" %%I in (`"%CMAKE_EXE%" --help 2^>nul ^| findstr /C:"* Visual Studio"`) do set "GENLINE=%%I"
+if not defined GENLINE goto have_gen
+for /f "tokens=1 delims==" %%I in ("%GENLINE%") do set "GEN=%%I"
+set "GEN=%GEN:~2%"
+for /l %%N in (1,1,60) do if "%GEN:~-1%"==" " set "GEN=%GEN:~0,-1%"
+:have_gen
+
+:have_gen
 
 rem ------------------------------- cmake -------------------------------------
 set "CMAKE_EXE=%DSH_CMAKE%"
@@ -119,8 +144,10 @@ echo [win-build] VCPKG_ROOT: "%VCPKG_ROOT%"
 set "SKIP_ARG="
 if defined DSH_SKIP_MODULES set "SKIP_ARG=-DDSH_SKIP_MODULES=%DSH_SKIP_MODULES%"
 if defined DSH_SKIP_MODULES echo [win-build] DSH_SKIP_MODULES: "%DSH_SKIP_MODULES%"
-echo [win-build] configure: preset windows-x64 %RECONFIGURE% %SKIP_ARG%
-"%CMAKE_EXE%" --preset windows-x64 %RECONFIGURE% %SKIP_ARG%
+set "GEN_ARG="
+if defined GEN set "GEN_ARG=-G "%GEN%""
+echo [win-build] configure: preset windows-x64 %RECONFIGURE% %SKIP_ARG% %GEN_ARG%
+"%CMAKE_EXE%" --preset windows-x64 %RECONFIGURE% %SKIP_ARG% %GEN_ARG%
 if errorlevel 1 goto configure_failed
 
 set "BUILD_PRESET=windows-x64"
@@ -173,4 +200,4 @@ goto fail
 
 :fail
 endlocal
-exit /b 1
+exit /b 1

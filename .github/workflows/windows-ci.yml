@@ -25,7 +25,9 @@ jobs:
   build:
     runs-on: windows-latest
     env:
-      # GitHub 的 Windows runner 自带 vcpkg 检出。
+      # GitHub 的 Windows runner 自带 vcpkg 检出（完整克隆，含 manifest 里 pin 的 baseline）。
+      # win-build.bat 会在 vcvars64 之后把这个值恢复回来——vcvars 自己会把它改成 VS 内置实例，
+      # 那个实例要求 manifest 带 baseline，一旦被覆盖就会在 CI 上直接 configure 失败。
       VCPKG_ROOT: C:\vcpkg
     steps:
       - uses: actions/checkout@v4
