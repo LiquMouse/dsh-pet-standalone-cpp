@@ -66,6 +66,26 @@
 - 连续切换 10 段动画不出现空帧（整只消失的透明帧）
 - 128 段素材全部可播（脚本遍历 assets/webp，逐段打开并取首帧，记录失败清单）
 
+### C 实测记录（2026-11-29，Release HEAD）
+
+128 段素材逐段真解码（新 `--verify-clips` 工具，非抽样）：
+
+    dsh-pet-ng.exe --verify-clips D:\dsh-pet-standalone-cpp\assets\webp
+    verify-clips: total=128 decoded=128 with_alpha=128 frames=25101 failures=0
+    exit=0
+
+含义：128 个 .webp 全部能打开、都能解出首帧、全部带 alpha 通道、容器内帧数合计 25101。
+
+| 项 | 目标 | 实测 | 结论 |
+| --- | --- | --- | --- |
+| 128 段可播 | 128/128 | 128/128（`--verify-clips`） | 通过 |
+| 边缘 alpha | 渐变保留、无黑边 | `docs/spikes/anim-assets.md` 9 帧抽检 alpha maxAbsDiff=0；spike `premultiplied_violations=0` | 通过 |
+| 最差帧时间 | ≤ 50ms | 16–47ms | 通过 |
+| 首帧 | ≤ 50ms | 15–31ms | 通过 |
+| 单宠内存 | ≤ 60MiB | 33.2MiB | 通过 |
+| 四宠内存 | ≤ 100MiB | 79.7MiB | 通过 |
+| 空闲 CPU | ≤ 1% | 3.91% | **未达标**（原因见 F2） |
+
 记录格式（每段一行，追加到 docs/spikes/anim-bench.md）：
 
     date=2026-11-29 clip=鲸娘-待机眨眼 fps=24.0 worst_frame_ms=18.2 cpu_pct=0.4 first_frame_ms=31 rss_mib=42 pets=1

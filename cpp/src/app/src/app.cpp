@@ -26,6 +26,7 @@
 #include "dsh/pet/behavior/physics.hpp"
 #include "dsh/pet/behavior/sleep.hpp"
 #include "dsh/app/ui_backend.h"
+#include "dsh/pet/anim/anim_decoder.hpp"
 #include "dsh/ui/chat_window.h"
 #include "dsh/ui/settings_window.h"
 #include "dsh/ui/model.h"
@@ -154,8 +155,49 @@ void PrintLineToConsole(std::string_view utf8) {
     ::WriteFile(handle, utf8.data(), static_cast<DWORD>(utf8.size()), &written, nullptr);
 }
 
+// 验收工具：把资产目录里的每个 .webp 都真正打开并解一帧，统计可用性。
+int VerifyClips(const std::string& directory) {
+    const std::filesystem::path dir = dsh::common::PathFromUtf8(directory);
+    std::error_code error;
+    int total = 0;
+    int ok = 0;
+    int with_alpha = 0;
+    std::int64_t total_frames = 0;
+    std::vector<std::string> failures;
+    for (const auto& entry : std::filesystem::directory_iterator(dir, error)) {
+        if (error) break;
+        if (!entry.is_regular_file()) continue;
+        if (entry.path().extension() != L".webp") continue;
+        ++total;
+        dsh::pet::anim::AnimDecoder decoder;
+        std::string clip_error;
+        if (!decoder.Open(entry.path(), &clip_error)) {
+            failures.push_back(dsh::common::PathToUtf8(entry.path().filename()) + ": " + clip_error);
+            continue;
+        }
+        dsh::pet::anim::AnimFrame frame;
+        if (!decoder.NextFrame(dsh::pet::anim::AnimDecoder::SteadyNowMs(), &frame) ||
+            frame.bgra == nullptr || frame.width <= 0) {
+            failures.push_back(dsh::common::PathToUtf8(entry.path().filename()) + ": no frame");
+            continue;
+        }
+        ++ok;
+        if (frame.hasAlpha) ++with_alpha;
+        total_frames += decoder.Info().frameCount;
+    }
+    std::printf("verify-clips: total=%d decoded=%d with_alpha=%d frames=%lld failures=%d\n", total,
+                ok, with_alpha, static_cast<long long>(total_frames),
+                static_cast<int>(failures.size()));
+    for (const std::string& failure : failures) std::printf("  FAIL %s\n", failure.c_str());
+    return failures.empty() && total > 0 ? 0 : 1;
+}
+
 int Run(HINSTANCE instance, const AppOptions& options) {
     (void)instance;
+
+    if (options.verifyClipsDir.has_value()) {
+        return VerifyClips(*options.verifyClipsDir);
+    }
 
     for (const std::string& warning : options.warnings) {
         dsh::common::log::DebugPrint(dsh::common::WideFromUtf8("dsh-pet-ng: " + warning));

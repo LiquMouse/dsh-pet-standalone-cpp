@@ -19,6 +19,8 @@ struct AppOptions {
     bool showHelp = false;
     // --no-host：只起进程不起本地 HTTP 服务（窗口层自检、单实例验收时用）。
     bool noHost = false;
+    // --verify-clips <dir>：把目录里每个 .webp 打开并解一帧，统计可用性后退出（验收用）。
+    std::optional<std::string> verifyClipsDir;
     // --capture-frame <dir>：启动后把第一帧合成画布写成 <dir>/<pet>.bgra（验收像素证据）。
     std::optional<std::string> captureFrameDir;
     // --demo-menu：启动后在宠物中心弹出「动作」菜单（验收截图/性能矩阵用）。
