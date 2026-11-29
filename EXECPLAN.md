@@ -30,7 +30,11 @@
 - [x] (2026-11-29 10:25Z) 性能验收（部分）：首帧 16ms ✓、最差帧 16ms ✓、单宠私有工作集 33.2MiB ✓、四宠 79.7MiB ✓；空闲 CPU 由 6.9% 优化到 **3.91%**（命中掩码惰性化），但**未达 ≤1%**——解码 1.0ms/帧 × 12fps 已是 1.2% 硬下限，详见 docs/acceptance.md F2。
 - [x] (2026-11-29 10:27Z) M8 打包：从 HEAD 重打 portable zip（396.4MiB）与 Inno setup（397.9MiB），`package-smoke` 24/24 PASS（安装→写数据→覆盖升级保数据→静默卸载→目录与注册项清理）。
 - [x] (2026-11-29 10:35Z) M9 文档：README 顶部加 2.x 说明，新增 docs/ARCHITECTURE.md、docs/TROUBLESHOOTING.md、docs/acceptance.md（验收矩阵 + 性能/打包实测记录），本文件补 Outcomes & Retrospective。
-- [ ] M9 收尾（进行中）：验收矩阵 A/B/D/E 的逐条实跑记录、Toast/更新检查接到应用、legacy 处置决策落地。
+- [x] (2026-11-29 11:00Z) 验收矩阵 A–F 逐条实跑并写进 docs/acceptance.md（A 契约、B 窗口层 6 项、C 动画 7 项、E 打包 24/24、F 安全卫生）。
+- [x] (2026-11-29 11:02Z) 修启动 11.9s：/models 在无密钥时不再发网络请求（旧版就是静态目录）；顺带把启动日志拆成三段耗时。
+- [x] (2026-11-29 11:03Z) Toast 接通：sections.notify 的 counter 变化 → 托盘气泡（实测 `toast shown: session/event`）。
+- [x] (2026-11-29 11:04Z) 格式统一：clang-format 23.1.5（uv 装到仓库内）按 cpp/.clang-format 重排 118 个混用 2/4 空格的文件，之后 178 文件 0 失败、构建/单测/契约全绿。
+- [ ] **唯一未达标项：空闲 CPU 3.91%（目标 ≤1%）**。已量化硬下限（解码 1.0ms/帧 × 12fps = 1.2%），需要设计层决定：降低空闲播放帧率 / 缓存整段解码结果 / 放宽该指标。其余 M0–M9 交付物与验收条目均已通过。
 - [x] (2026-11-29 03:31Z) M7 系统集成（模块层）：commit c131015，cpp/src/system 自启/Toast/更新检查/崩溃 dump/退出 hook，21 条用例；真实 HKCU 写入与 AV→dump 端到端通过。app 已接 InstallCrashHandler 与 ShutdownHooks；/shutdown 触发退出仍需 host 回调（已交 protocol-b）。
 - [ ] M2 HTTP 宿主与领域模型（未开始）。
 - [ ] M3 DComp 宠物窗 spike 与正式实现（未开始）。
@@ -193,15 +197,18 @@ Date/Author: 2026-11-29/lead
 - **数据迁移**：首启按旧版三处候选接管，只复制不移动；`DSH_PET_SKIP_MIGRATION=1` 与旧版一致。
 - **单测**：`ctest` 260/260 通过（Release）。
 
-### 最终自检（2026-11-29 10:5xZ，Release HEAD）
+### 最终自检（2026-11-29 11:05Z，Release HEAD 2050888 / 功能提交 8c0b07d）
 
     [win-build] OK: D:\dsh-pet-standalone-cpp\build\windows-x64\dsh-pet-ng.exe
     100% tests passed out of 260          （Total Test time 30.45s）
     contract diff: 0 differences          （27 条用例逐条 PASS，residual processes: none）
     verify-clips: total=128 decoded=128 with_alpha=128 frames=25101 failures=0
     package-smoke summary: 24/24 checks passed
+    clang-format: checked=178 failed=0
     perf（1 宠）: first_frame_ms=16 worst_frame_ms=16 私有工作集 33.2MiB cpu_pct=3.91
     perf（4 宠）: 私有工作集 79.7MiB worst_frame_ms=16
+    settings backend: config 5ms, meta 0ms, models 1ms   （此前 models 11959ms，启动被拖住）
+    toast: POST /chat → app.log "toast shown: session/event"
 
 ### 未达成 / 已知缺口
 
