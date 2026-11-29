@@ -142,6 +142,19 @@
 `scripts/package-smoke.ps1` → **24/24 PASS**（便携版启动 + /health、安装到临时目录、写入假 data、
 覆盖升级后 data 保留、静默卸载、安装目录与 data 一起删除、卸载注册项移除）。
 
+## F 实测记录（2026-11-29，Release HEAD）
+
+    # 夹具卫生（三条都为空 = 干净）
+    grep -rInE 'sk-[A-Za-z0-9_-]{16,}|Bearer [A-Za-z0-9._-]{12,}' tests/fixtures tests/contract   → 空
+    grep -rInE 'C:[\\/]+Users[\\/]+[A-Za-z0-9._-]+|/home/[a-z]+' tests/fixtures               → 空
+
+    # 监听与 CORS
+    grep -rn '0.0.0.0\|INADDR_ANY' cpp/src/host/*.cpp  → 空（只绑 127.0.0.1）
+    grep -rn 'Access-Control' cpp/src/host/*.cpp       → 空（不发 CORS 头）
+
+Host/Origin 校验与 409 预检的**行为**证据在契约差分里：`traversal`（防穿越 400/404）、
+`config-409`（用户层损坏时 409、`force=1` 才写）两条用例都是 PASS。
+
 ## G. 登记表
 
 | 验收项 | 命令/方法 | 结果 | 证据 |
