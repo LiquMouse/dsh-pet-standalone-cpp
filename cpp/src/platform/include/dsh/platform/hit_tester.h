@@ -62,7 +62,11 @@ class HitTester {
   int Height() const { return height_; }
   int Threshold() const { return threshold_; }
   /// 不透明包围盒（客户区坐标）；无命中像素时为 {0,0,0,0}。
-  const Rect& OpaqueBounds() const { return opaqueBounds_; }
+  /// 惰性掩码下需要先 EnsureMask，否则首帧读到的是空矩形。
+  const Rect& OpaqueBounds() const {
+    EnsureMask();
+    return opaqueBounds_;
+  }
   /// 命中掩码只读视图（宽×高，1 = 命中）。惰性：第一次调用前会顺手把掩码算出来。
   std::span<const std::uint8_t> Mask();
 
