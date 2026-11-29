@@ -155,6 +155,22 @@
 Host/Origin 校验与 409 预检的**行为**证据在契约差分里：`traversal`（防穿越 400/404）、
 `config-409`（用户层损坏时 409、`force=1` 才写）两条用例都是 PASS。
 
+## F4. 启动耗时与通知（2026-11-29）
+
+启动曾被一次网络请求拖住 11.9 秒（`/models` 在无密钥时仍去拉端点模型清单，等超时）。修复后：
+
+    settings backend: config 5353 bytes (5ms), meta 321 bytes (0ms), models 527 bytes (1ms)
+    entering message loop            # 与上一行同一秒
+
+Toast 通知（回话完成/余额告急）已接到托盘气泡，实测：
+
+    POST /chat?pet=main {"text":"通知测试3"}  ->  app.log: toast shown: session/event
+
+| 项 | 结果 | 证据 |
+| --- | --- | --- |
+| 启动到消息循环 | 通过 | 上面两行日志，合计 <10ms（此前 11.9s） |
+| 通知帧 -> 系统通知 | 通过 | `toast shown: session/event`（托盘气泡，NIM_MODIFY + NIF_INFO） |
+
 ## G. 登记表
 
 | 验收项 | 命令/方法 | 结果 | 证据 |

@@ -25,6 +25,7 @@
 #include "dsh/app/single_instance.h"
 #include "dsh/app/ui_backend.h"
 #include "dsh/pet/anim/anim_decoder.hpp"
+#include "dsh/system/toast.h"
 #include "dsh/pet/behavior/physics.hpp"
 #include "dsh/pet/behavior/sleep.hpp"
 #include "dsh/system/crash_dump.h"
@@ -381,6 +382,11 @@ int Run(HINSTANCE instance, const AppOptions& options) {
     std::map<std::string, std::shared_ptr<dsh::pet::behavior::SleepController>> sleepers;
     std::map<std::string, std::shared_ptr<PetAnimation>> animation_by_id;
     std::map<std::string, std::set<int>> cached_frame_keys;
+    // 通知帧：sections.notify 的 counter 变了就弹一次托盘气泡（回话完成/余额告急）。
+    std::int64_t last_notify_counter = -1;
+    struct ToastSink {
+        HWND owner = nullptr;
+    } toast_sink;
     double motion_scale = 1.0;
     std::int64_t last_motion_tick_ms = 0;
     std::function<void()> poll_state;
@@ -664,6 +670,46 @@ int Run(HINSTANCE instance, const AppOptions& options) {
             }
             if (const auto sections = state.find("sections");
                 sections != state.end() && sections->is_object()) {
+                // 通知帧：只在 counter 变化时弹一次。0 = 从未写过，跳过。
+                if (const auto notify = sections->find("notify");
+                    notify != sections->end() && notify->is_object()) {
+                    const std::int64_t counter =
+                        notify->value("counter", static_cast<std::int64_t>(0));
+                    const bool fresh = last_notify_counter >= 0 && counter != last_notify_counter;
+                    if (last_notify_counter < 0) last_notify_counter = counter;
+                    if (fresh && counter > 0 && toast_sink.owner != nullptr) {
+                        // 通知帧的形状是 {counter, data:{type, ...}}（见 state_store 的 appendFrame）。
+                        // type 形如 session/event；气泡里给人看的是 event.kind 或 type 本身。
+                        std::string text;
+                        if (const auto data = notify->find("data");
+                            data != notify->end() && data->is_object()) {
+                            if (const auto event = data->find("event");
+                                event != data->end() && event->is_object()) {
+                                if (const auto kind = event->find("kind");
+                                    kind != event->end() && kind->is_string()) {
+                                    text = kind->get<std::string>();
+                                }
+                            }
+                            if (text.empty()) {
+                                if (const auto frame_type = data->find("type");
+                                    frame_type != data->end() && frame_type->is_string()) {
+                                    text = frame_type->get<std::string>();
+                                }
+                            }
+                        }
+                        if (!text.empty()) {
+                            std::string toast_error;
+                            if (dsh::system::ShowTrayBubble(toast_sink.owner, 1, nullptr, L"dsh-petNG",
+                                                            dsh::common::WideFromUtf8(text).c_str(),
+                                                            NIIF_INFO, &toast_error)) {
+                                DSH_LOG_INFO("toast shown: {}", text);
+                            } else {
+                                DSH_LOG_WARN("toast failed: {}", toast_error);
+                            }
+                        }
+                        last_notify_counter = counter;
+                    }
+                }
                 if (const auto work = sections->find("workStatus");
                     work != sections->end() && work->is_object()) {
                     std::string display_state;
@@ -697,9 +743,17 @@ int Run(HINSTANCE instance, const AppOptions& options) {
     if (!settings_ready) {
         DSH_LOG_WARN("settings window unavailable");
     } else {
-        DSH_LOG_INFO("settings backend: config {} bytes, meta {} bytes, models {} bytes",
-                     settings_backend.GetConfigJson().size(), settings_backend.GetMetaJson().size(),
-                     settings_backend.GetModelsJson().size());
+        const double t0 = QpcMicros();
+        const std::string config_json = settings_backend.GetConfigJson();
+        const double t1 = QpcMicros();
+        const std::string meta_json = settings_backend.GetMetaJson();
+        const double t2 = QpcMicros();
+        const std::string models_json = settings_backend.GetModelsJson();
+        const double t3 = QpcMicros();
+        DSH_LOG_INFO("settings backend: config {} bytes ({:.0f}ms), meta {} bytes ({:.0f}ms), models {} "
+                     "bytes ({:.0f}ms)",
+                     config_json.size(), (t1 - t0) / 1000.0, meta_json.size(), (t2 - t1) / 1000.0,
+                     models_json.size(), (t3 - t2) / 1000.0);
         if (options.openSettings) {
             settings_window.Show();
             ::SetForegroundWindow(settings_window.hwnd());
@@ -756,6 +810,7 @@ int Run(HINSTANCE instance, const AppOptions& options) {
         }
     }
     dsh::ui::TrayIcon tray_icon(&tray_backend, std::move(tray_callbacks));
+    toast_sink.owner = tray_owner;
     if (tray_owner != nullptr) {
         g_tray_handler = [&tray_icon](UINT message, WPARAM wparam, LPARAM lparam, LRESULT* result) {
             return tray_icon.HandleMessage(message, wparam, lparam, result);

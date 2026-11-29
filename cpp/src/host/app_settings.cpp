@@ -328,12 +328,13 @@ Json AppSettings::ProvidersJson() {
     for (const AppEndpoint& endpoint : Endpoints()) {
         Json models = Json::array();
         std::vector<std::string> names = endpoint.models;
-        if (names.empty() && !endpoint.baseUrl.empty()) {
+        // 没有密钥就不发网络请求：旧版 /models 在无凭证时返回静态目录（夹具 models.json 就是这形状），
+        // 而这里的请求在不可达端点上会一直等到超时（实测启动被拖慢 11.9s）。
+        const std::string probe_key = SecretFor(endpoint.apiKeyRef);
+        if (names.empty() && !endpoint.baseUrl.empty() && !probe_key.empty()) {
             // 显式配了清单就以配置为准；否则向端点现拉（失败只让它空着，不拖垮整张清单）
-            const std::string key = SecretFor(endpoint.apiKeyRef);
             std::map<std::string, std::string> headers;
-            if (!key.empty())
-                headers["authorization"] = "Bearer " + key;
+            headers["authorization"] = "Bearer " + probe_key;
             const LlmHttpResponse response =
                 http_(TrimBase(endpoint.baseUrl) + "/models", headers, "", kModelListTimeoutMs);
             if (response.status == 200) {
