@@ -214,7 +214,8 @@ Date/Author: 2026-11-29/lead
 
 - **空闲 CPU 3.91%（目标 ≤1%）**：已量化到 1.0ms/帧的解码成本 × 12fps 即 1.2%，是当前设计的硬下限；GPU 帧缓存实测负收益已回退。详见 `docs/acceptance.md` F2。
 - 右键「动作」菜单：已能真实弹窗并点播（截图证据），但长菜单需要滚动/分页（当前按行高把锚点夹进画布，16 项能完整显示；继续增加到 30+ 项会被截断）。
-- Toast 通知、更新检查、开机自启的模块与单测已完成（`cpp/src/system`），**应用内尚未接到托盘/设置窗**（模块级证据在 `docs/system-integration.md`）。
+- Toast 通知**已接通**（`sections.notify` 的 counter → 托盘气泡，实测 `toast shown: session/event`）；开机自启走设置窗的后端（`SetAutostart`）；**更新检查仍只在模块层**（`dsh/system/update_check`，未挂到托盘菜单）。
+- 右键菜单在 16 项时靠锚点夹取能完整显示；项目数继续增加会被窗口下沿截断，需要滚动/分页。
 - 干净虚拟机上的安装/升级/卸载由本机 `package-smoke` 自动化覆盖，未在独立 VM 复跑。
 - legacy 源码（根目录 `src/`、`assets/webm/` 等）暂时保留：golden 夹具需要用旧版重新录制，M8 之前不动（见 Decision Log）。
 
