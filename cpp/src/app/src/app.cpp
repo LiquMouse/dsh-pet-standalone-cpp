@@ -25,11 +25,11 @@
 #include "dsh/app/single_instance.h"
 #include "dsh/app/ui_backend.h"
 #include "dsh/pet/anim/anim_decoder.hpp"
-#include "dsh/system/toast.h"
 #include "dsh/pet/behavior/physics.hpp"
 #include "dsh/pet/behavior/sleep.hpp"
 #include "dsh/system/crash_dump.h"
 #include "dsh/system/shutdown_hooks.h"
+#include "dsh/system/toast.h"
 #include "dsh/ui/chat_window.h"
 #include "dsh/ui/model.h"
 #include "dsh/ui/settings_window.h"
@@ -673,10 +673,10 @@ int Run(HINSTANCE instance, const AppOptions& options) {
                 // 通知帧：只在 counter 变化时弹一次。0 = 从未写过，跳过。
                 if (const auto notify = sections->find("notify");
                     notify != sections->end() && notify->is_object()) {
-                    const std::int64_t counter =
-                        notify->value("counter", static_cast<std::int64_t>(0));
+                    const std::int64_t counter = notify->value("counter", static_cast<std::int64_t>(0));
                     const bool fresh = last_notify_counter >= 0 && counter != last_notify_counter;
-                    if (last_notify_counter < 0) last_notify_counter = counter;
+                    if (last_notify_counter < 0)
+                        last_notify_counter = counter;
                     if (fresh && counter > 0 && toast_sink.owner != nullptr) {
                         // 通知帧的形状是 {counter, data:{type, ...}}（见 state_store 的 appendFrame）。
                         // type 形如 session/event；气泡里给人看的是 event.kind 或 type 本身。
@@ -750,10 +750,11 @@ int Run(HINSTANCE instance, const AppOptions& options) {
         const double t2 = QpcMicros();
         const std::string models_json = settings_backend.GetModelsJson();
         const double t3 = QpcMicros();
-        DSH_LOG_INFO("settings backend: config {} bytes ({:.0f}ms), meta {} bytes ({:.0f}ms), models {} "
-                     "bytes ({:.0f}ms)",
-                     config_json.size(), (t1 - t0) / 1000.0, meta_json.size(), (t2 - t1) / 1000.0,
-                     models_json.size(), (t3 - t2) / 1000.0);
+        DSH_LOG_INFO(
+            "settings backend: config {} bytes ({:.0f}ms), meta {} bytes ({:.0f}ms), models {} "
+            "bytes ({:.0f}ms)",
+            config_json.size(), (t1 - t0) / 1000.0, meta_json.size(), (t2 - t1) / 1000.0, models_json.size(),
+            (t3 - t2) / 1000.0);
         if (options.openSettings) {
             settings_window.Show();
             ::SetForegroundWindow(settings_window.hwnd());
