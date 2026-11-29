@@ -67,6 +67,7 @@ set "ROOT=%CD%"
 set "CPP_DIR=%ROOT%\cpp"
 
 rem ----------------------------- MSVC environment ----------------------------
+set "VSWHERE=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe"
 rem vcvars64.bat 会覆盖 VCPKG_ROOT（VS 自带 vcpkg）。CI 里我们显式给了 C:\vcpkg，
 rem 所以先把调用方的值存下来，vcvars 之后再恢复，否则会用到要求 baseline 的 VS 实例。
 set "CALLER_VCPKG_ROOT=%VCPKG_ROOT%"
@@ -98,21 +99,18 @@ if defined CALLER_VCPKG_ROOT (
 
 rem ------------------------------- generator ---------------------------------
 rem 预设里写死过 "Visual Studio 17 2022"，而 CI runner 只有 VS 18，导致
-rem "could not find any instance of Visual Studio"。这里按本机实际安装的最高版本覆盖 -G。
+rem "could not find any instance of Visual Studio"。
+rem 注意：cmake --help 里带 "*" 的是 CMake **编译期默认**生成器（永远是 17 2022），
+rem 不代表本机装了 VS 17，所以不能拿它判断；这里按实际存在的安装目录挑生成器。
 set "GEN=%DSH_CMAKE_GENERATOR%"
 if defined GEN goto have_gen
-rem cmake --help 里默认生成器那一行以 "* " 开头（= 本机已安装的最高 VS）；
-rem 其余候选行才以两个空格开头，所以只认带星号的那行，取到 "Visual Studio NN YYYY" 为止。
-set "GENLINE="
-for /f "usebackq delims=" %%I in (`"%CMAKE_EXE%" --help 2^>nul ^| findstr /C:"* Visual Studio"`) do set "GENLINE=%%I"
-if not defined GENLINE goto have_gen
-for /f "tokens=1 delims==" %%I in ("%GENLINE%") do set "GEN=%%I"
-set "GEN=%GEN:~2%"
-for /l %%N in (1,1,60) do if "%GEN:~-1%"==" " set "GEN=%GEN:~0,-1%"
-:have_gen
+rem 注意：if exist 不展开中间段的通配符，必须用 for /d 枚举安装目录。
+rem 三个版本按从旧到新排列，后面覆盖前面，于是"装了的最高版本"胜出。
+for /d %%D in ("%ProgramFiles%\Microsoft Visual Studio\2019\*") do if exist "%%D\VC\Auxiliary\Build\vcvars64.bat" set "GEN=Visual Studio 16 2019"
+for /d %%D in ("%ProgramFiles%\Microsoft Visual Studio\2022\*") do if exist "%%D\VC\Auxiliary\Build\vcvars64.bat" set "GEN=Visual Studio 17 2022"
+for /d %%D in ("%ProgramFiles%\Microsoft Visual Studio\18\*") do if exist "%%D\VC\Auxiliary\Build\vcvars64.bat" set "GEN=Visual Studio 18 2026"
 
 :have_gen
-
 rem ------------------------------- cmake -------------------------------------
 set "CMAKE_EXE=%DSH_CMAKE%"
 if defined CMAKE_EXE goto have_cmake
@@ -144,10 +142,12 @@ echo [win-build] VCPKG_ROOT: "%VCPKG_ROOT%"
 set "SKIP_ARG="
 if defined DSH_SKIP_MODULES set "SKIP_ARG=-DDSH_SKIP_MODULES=%DSH_SKIP_MODULES%"
 if defined DSH_SKIP_MODULES echo [win-build] DSH_SKIP_MODULES: "%DSH_SKIP_MODULES%"
-set "GEN_ARG="
-if defined GEN set "GEN_ARG=-G "%GEN%""
-echo [win-build] configure: preset windows-x64 %RECONFIGURE% %SKIP_ARG% %GEN_ARG%
-"%CMAKE_EXE%" --preset windows-x64 %RECONFIGURE% %SKIP_ARG% %GEN_ARG%
+echo [win-build] configure: preset windows-x64 %RECONFIGURE% %SKIP_ARG% generator="%GEN%"
+if defined GEN (
+    "%CMAKE_EXE%" --preset windows-x64 %RECONFIGURE% %SKIP_ARG% -G "%GEN%"
+) else (
+    "%CMAKE_EXE%" --preset windows-x64 %RECONFIGURE% %SKIP_ARG%
+)
 if errorlevel 1 goto configure_failed
 
 set "BUILD_PRESET=windows-x64"
