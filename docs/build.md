@@ -206,3 +206,20 @@ M1 的 `dsh::app::Run()` 只做：参数解析 → 数据目录解析 → 日志
 退出清理。HTTP 宿主（M2，`src/host`）、宠物窗（M3，`src/platform` + `src/pet`）、原生 UI（M6，
 `src/ui`）、系统集成（M7，`src/system`）各自在自己模块的 CMakeLists 里用 `dsh_add_module` 接入；
 顶层按目录存在与否自动纳管，不需要改 `cpp/CMakeLists.txt`。
+
+## 12. 格式检查（开发期工具，不是产品依赖）
+
+`cpp/.clang-format` 是唯一风格来源（Google 基底 + 4 空格 + 110 列）。本机没有 clang-format 时
+可以用 uv 装到仓库内目录（不污染系统环境，也不进入任何交付物）：
+
+    export UV_CACHE_DIR=$PWD/.scratch/uv-cache UV_TOOL_DIR=$PWD/.scratch/uv-tools UV_TOOL_BIN_DIR=$PWD/.scratch/uv-bin
+    uv tool install clang-format==23.1.5
+
+全仓库检查（应从 0 个失败开始）：
+
+    for f in $(find cpp/src cpp/tests -name '*.cpp' -o -name '*.hpp' -o -name '*.h'); do
+      .scratch/uv-bin/clang-format --dry-run --Werror "$f" || echo "NEEDS: $f"
+    done
+
+2026-11-29 实测：混用 2/4 空格的 118 个文件已按配置统一重排，随后复验
+`checked=178 failed=0`、`win-build.bat Release` OK、`ctest 260/260`、`contract diff: 0 differences`。
