@@ -40,6 +40,9 @@
 
 ## Surprises & Discoveries
 
+Observation: 直接按本地计数器轮转 flip-model 交换链的后台缓冲会造成**整窗频闪**（宠物时而可见、时而完全透明，截图抓不到）。
+Evidence: platform 原先缓存 backBuffers[0..1] 并用自增 nextBufferIndex 选择写哪块；DXGI 的 FLIP_SEQUENTIAL 由 DXGI 自己轮转当前后台缓冲，索引与本地计数失配时这一帧被画进不在呈现位的缓冲 → 交替显示新旧/空白帧。改为每帧取 IDXGISwapChain3::GetCurrentBackBufferIndex() 后，宠物稳定可见（截图 docs/acceptance/2026-11-29 待补）。这也解释了为什么早前“宠物看不见”和“频闪”是同一个 bug。
+
 Observation: POST /shutdown 只停监听不会让进程退出——app 的消息循环没人叫停。
 Evidence: 实测 exe 返回 {"ok":true,"stopping":true} 后进程仍存活，app.log 里没有退出记录；需要 host 在 /shutdown 末尾回调 request_exit，再由 app PostQuitMessage 走 ShutdownHooks。
 
