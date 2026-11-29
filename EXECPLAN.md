@@ -34,6 +34,7 @@
 - [x] (2026-11-29 11:02Z) 修启动 11.9s：/models 在无密钥时不再发网络请求（旧版就是静态目录）；顺带把启动日志拆成三段耗时。
 - [x] (2026-11-29 11:03Z) Toast 接通：sections.notify 的 counter 变化 → 托盘气泡（实测 `toast shown: session/event`）。
 - [x] (2026-11-29 11:04Z) 格式统一：clang-format 23.1.5（uv 装到仓库内）按 cpp/.clang-format 重排 118 个混用 2/4 空格的文件，之后 178 文件 0 失败、构建/单测/契约全绿。
+- [x] (2026-11-29 12:38Z) **CI 全绿**：windows-ci 的 Configure+build(Debug)、CTest(Debug)、Configure+build(Release)、CTest(Release)、clang-format 五项全部通过（run 46224882748，10m5s）。修掉三个环境假设（vcpkg 被 vcvars 覆盖 / 预设写死 VS 17 / 拿 cmake 默认生成器判断已装 VS）与一个真实竞态（HttpHost::Start 未等 listen 就绪，Stop 可能永久挂住）。
 - [ ] **唯一未达标项：空闲 CPU 3.91%（目标 ≤1%）**。已量化硬下限（解码 1.0ms/帧 × 12fps = 1.2%），需要设计层决定：降低空闲播放帧率 / 缓存整段解码结果 / 放宽该指标。其余 M0–M9 交付物与验收条目均已通过。
 - [x] (2026-11-29 03:31Z) M7 系统集成（模块层）：commit c131015，cpp/src/system 自启/Toast/更新检查/崩溃 dump/退出 hook，21 条用例；真实 HKCU 写入与 AV→dump 端到端通过。app 已接 InstallCrashHandler 与 ShutdownHooks；/shutdown 触发退出仍需 host 回调（已交 protocol-b）。
 - [ ] M2 HTTP 宿主与领域模型（未开始）。
@@ -46,6 +47,14 @@
 - [ ] M9 验收与清理（未开始）。
 
 ## Surprises & Discoveries
+
+Observation: GitHub windows-latest 上 CI 连续失败三次，根因是三个叠在一起的环境假设。
+Evidence: (1) vcpkg install 报 "this vcpkg instance requires a manifest with a specified baseline" —— vcvars64.bat 会把 VCPKG_ROOT 覆盖成 VS 内置实例，脚本读到的就不是 CI 给的 C:/vcpkg；(2) vcpkg 装好后仍报 "Generator Visual Studio 17 2022 could not find any instance of Visual Studio" —— runner 只有 VS 18，而预设写死了 17；(3) cmake --help 里带星号的是 CMake **编译期默认**生成器（永远 17 2022），拿它判断本机装了哪个 VS 是错的，必须用 for /d 枚举安装目录。
+处置: (1) 调 vcvars 前保存调用方的 VCPKG_ROOT，之后恢复；(2) 按实际安装目录挑生成器并用 -G 覆盖预设（实测 cmake --preset ... -G ... 允许覆盖）；(3) cpp/vcpkg.json 增加 builtin-baseline（2025.12.12 的 commit 84bab45d...），任何更晚的完整克隆都包含它。
+
+Observation: 引入 baseline 后本地 dsh_host_tests 偶发挂死 30s+，而单跑每个用例都过。
+Evidence: http_host_port_scan_falls_forward（连开两个 HttpHost 再 Stop）稳定复现：两台服务都监听成功后卡在 join。根因是 httplib 的 Server::stop() 只在 is_running_ 为真时才关监听 socket；Start() 起完线程立刻返回，若 Stop 抢在监听线程进入 accept 循环之前，stop() 什么都不做，监听线程永远阻塞、join 挂死。这是产品级隐患（/shutdown 在启动后极短时间内到达也会挂住退出），不只是测试问题。
+处置: Start() 里起线程后调用 server->wait_until_ready()，保证返回时已进入 accept 循环；修复后 [http_host] 连跑 3 次各 1s，全量 260/260。
 
 Observation: 直接按本地计数器轮转 flip-model 交换链的后台缓冲会造成**整窗频闪**（宠物时而可见、时而完全透明，截图抓不到）。
 Evidence: platform 原先缓存 backBuffers[0..1] 并用自增 nextBufferIndex 选择写哪块；DXGI 的 FLIP_SEQUENTIAL 由 DXGI 自己轮转当前后台缓冲，索引与本地计数失配时这一帧被画进不在呈现位的缓冲 → 交替显示新旧/空白帧。改为每帧取 IDXGISwapChain3::GetCurrentBackBufferIndex() 后，宠物稳定可见（截图 docs/acceptance/2026-11-29 待补）。这也解释了为什么早前“宠物看不见”和“频闪”是同一个 bug。
