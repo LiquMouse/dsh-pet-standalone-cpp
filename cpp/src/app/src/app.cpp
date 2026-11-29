@@ -10,6 +10,9 @@
 #include <system_error>
 #include <utility>
 
+#include <algorithm>
+#include <cstdio>
+#include <fstream>
 #include <functional>
 #include <map>
 #include <memory>
@@ -18,9 +21,12 @@
 
 #include "dsh/app/data_migration.h"
 #include "dsh/app/pet_animation.h"
+#include "dsh/app/pet_motion.h"
+#include "dsh/pet/behavior/physics.hpp"
 #include "dsh/app/ui_backend.h"
 #include "dsh/ui/chat_window.h"
 #include "dsh/ui/settings_window.h"
+#include "dsh/ui/model.h"
 #include "dsh/ui/tray_icon.h"
 #include "dsh/app/pet_runtime.h"
 #include "dsh/app/single_instance.h"
@@ -42,6 +48,8 @@ namespace {
 constexpr UINT kMessageWake = WM_APP + 0x11;
 // /shutdown 触发：跨线程投递到主循环线程，由消息泵退出。
 constexpr UINT kMessageExit = WM_APP + 0x12;
+// 帧节拍定时器（挂在托盘 owner 窗口上；NULL hwnd 的 WM_TIMER 在本进程收不到）。
+constexpr UINT_PTR kFrameTimerId = 0x71;
 
 // 托盘需要一个真实（非 message-only）的隐藏窗口：TrackPopupMenu 必须挂在可见桌面窗口上。
 using TrayMessageHandler = std::function<bool(UINT, WPARAM, LPARAM, LRESULT*)>;
@@ -65,6 +73,18 @@ HWND CreateTrayOwnerWindow(HINSTANCE instance) {
     ::RegisterClassExW(&wc);  // 已注册会失败，CreateWindowExW 仍可用
     return ::CreateWindowExW(0, kClass, L"dsh-pet-ng tray", WS_OVERLAPPED, 0, 0, 0, 0, nullptr, nullptr,
                              instance, nullptr);
+}
+
+// 高精度计时（微秒），用于 --perf-probe 的相位拆分。
+double QpcMicros() {
+    static const double frequency = [] {
+        LARGE_INTEGER value{};
+        ::QueryPerformanceFrequency(&value);
+        return value.QuadPart > 0 ? static_cast<double>(value.QuadPart) : 1.0;
+    }();
+    LARGE_INTEGER counter{};
+    ::QueryPerformanceCounter(&counter);
+    return static_cast<double>(counter.QuadPart) * 1000000.0 / frequency;
 }
 
 // 包根：assets/config.jsonc 所在目录。打包版与 exe 同级，开发版在仓库根（向上最多 4 层）。
@@ -286,11 +306,20 @@ int Run(HINSTANCE instance, const AppOptions& options) {
     pet_options.packageRoot = FindPackageRoot();
     if (pets.Reload(pet_options, &pet_error)) {
         DSH_LOG_INFO("pet windows: {} ({})", pets.WindowCount(), pets.DescribeWindows());
+        const std::string adapter = dsh::common::Utf8FromWide(pets.FirstAdapterName());
+        if (!adapter.empty()) DSH_LOG_INFO("overlay d3d adapter: {}", adapter);
     } else {
         DSH_LOG_WARN("pet windows unavailable: {}", pet_error);
     }
     // 动画与「状态 → 表现」的胶水：声明在分支外，消息循环里每 250ms 调一次 poll_state。
     std::vector<std::pair<std::string, std::shared_ptr<PetAnimation>>> animations;
+    // 运动（拖拽/抛掷）：每只宠物一个 PetMotion；DIP 与物理像素的换算用本机主屏缩放。
+    std::map<std::string, std::shared_ptr<PetMotion>> motions;
+    std::map<std::string, std::pair<int, int>> motion_margins;  // (marginL, marginT) 物理像素
+    // 右键「动作」菜单：每只宠物可点播的动画名（去重、首次出现顺序）。
+    std::map<std::string, std::vector<std::string>> animation_names;
+    double motion_scale = 1.0;
+    std::int64_t last_motion_tick_ms = 0;
     std::function<void()> poll_state;
     std::map<std::string, std::int64_t> say_counters;
     std::map<std::string, std::int64_t> anim_counters;
@@ -345,9 +374,147 @@ int Run(HINSTANCE instance, const AppOptions& options) {
             }
             DSH_LOG_INFO("pet {} animation: clip={} font={}", info.id, animation->CurrentClip(),
                          animation->DescribeFont());
+
+            // 运动：物理参数取自该条目（physics 是全局默认字段，合并后每个条目都有）。
+            dsh::pet::behavior::PhysicsParams physics;
+            bool confine = false;
+            try {
+                const auto entry_value = dsh::host::Json::parse(entry_json);
+                if (const auto it = entry_value.find("confineToScreen");
+                    it != entry_value.end() && it->is_boolean()) {
+                    confine = it->get<bool>();
+                }
+                if (const auto it = entry_value.find("physics");
+                    it != entry_value.end() && it->is_object()) {
+                    physics.gravity = it->value("gravity", physics.gravity);
+                    physics.restitution = it->value("restitution", physics.restitution);
+                    physics.ground_friction = it->value("groundFriction", physics.ground_friction);
+                    physics.ceiling_bounce = it->value("ceilingBounce", physics.ceiling_bounce);
+                    physics.throw_power = it->value("throwPower", physics.throw_power);
+                    physics.pet_collision = it->value("petCollision", physics.pet_collision);
+                }
+            } catch (const std::exception&) {
+            }
+            MotionConfig motion_config;
+            motion_config.size_dip = static_cast<double>(info.configSize);
+            motion_config.side_allow_dip = motion_config.size_dip * (200.0 / 640.0);
+            motion_config.physics = physics;
+            motion_config.confine_to_screen = confine;
+            const auto& monitors = pets.Monitors();
+            if (!monitors.empty()) {
+                motion_scale = platform::ScaleFromDpi(monitors.front().dpi);
+                for (const platform::MonitorDesc& monitor : monitors) {
+                    const double s = platform::ScaleFromDpi(monitor.dpi);
+                    motion_config.work_areas_dip.push_back(
+                        dsh::pet::behavior::Rect{monitor.work.x / s, monitor.work.y / s,
+                                                 monitor.work.w / s, monitor.work.h / s});
+                    motion_config.panels_dip.push_back(
+                        dsh::pet::behavior::Rect{monitor.bounds.x / s, monitor.bounds.y / s,
+                                                 monitor.bounds.w / s, monitor.bounds.h / s});
+                }
+            }
+            const double scale = motion_scale > 0 ? motion_scale : 1.0;
+            const auto motion = std::make_shared<PetMotion>(
+                motion_config, info.petRect.x / scale, info.petRect.y / scale);
+            motions[info.id] = motion;
+            motion_margins[info.id] = {info.petRect.x - info.bounds.x, info.petRect.y - info.bounds.y};
+
+            animation_names[info.id] = dsh::ui::CollectAnimationNamesFromJson(animations_json);
+
+            const std::string pet_id = info.id;
+            PetPointerCallbacks pointer_callbacks;
+            const auto& names = animation_names[info.id];
+            pointer_callbacks.button = [pet_id, motion, animation, scale, names, &pets](
+                                           int button, bool down, platform::Point screen) {
+                platform::Rect bounds{};
+                if (!pets.BoundsOf(pet_id, &bounds)) return;
+                const double now = static_cast<double>(::GetTickCount64());
+                const platform::Point canvas{screen.x - bounds.x, screen.y - bounds.y};
+                if (button == 1) {
+                    if (!down) return;
+                    // 右键：在光标处弹「动作」菜单（画布坐标）。
+                    std::vector<dsh::pet::overlay::MenuItem> items;
+                    items.reserve(names.size());
+                    for (std::size_t index = 0; index < names.size(); ++index) {
+                        items.push_back({names[index], static_cast<int>(index), true});
+                    }
+                    animation->SetMenu(std::move(items), canvas);
+                    return;
+                }
+                if (button != 0) return;
+                if (down) {
+                    if (animation->MenuOpen()) {
+                        const int action = animation->HitTestMenu(canvas);
+                        animation->ClearMenu();
+                        if (action >= 0 && static_cast<std::size_t>(action) < names.size()) {
+                            animation->PlayNamed(names[static_cast<std::size_t>(action)]);
+                        }
+                        return;
+                    }
+                    motion->BeginDrag(screen.x / scale, screen.y / scale, now);
+                    animation->PlayPool("drag");
+                } else {
+                    const auto release = motion->EndDrag(now);
+                    if (release.click) animation->PlayPool("clicks");
+                }
+            };
+            pointer_callbacks.move = [motion, scale](platform::Point screen) {
+                if (!motion->dragging()) return;
+                const double now = static_cast<double>(::GetTickCount64());
+                motion->DragTo(screen.x / scale, screen.y / scale, now);
+            };
+            pointer_callbacks.hit_test = [pet_id, animation, &pets](platform::Point screen) {
+                if (!animation->MenuOpen()) return false;
+                platform::Rect bounds{};
+                if (!pets.BoundsOf(pet_id, &bounds)) return false;
+                const platform::Point canvas{screen.x - bounds.x, screen.y - bounds.y};
+                return animation->HitTestMenu(canvas) >= 0;
+            };
+            pets.SetPointerCallbacks(info.id, std::move(pointer_callbacks));
             pets.SetFrameProducer(info.id, MakeAnimationProducer(animation));
             animations.emplace_back(info.id, std::move(animation));
             ++running;
+        }
+        if (options.demoMenu) {
+            for (const PetWindowInfo& info : pets.Windows()) {
+                const auto& names = animation_names[info.id];
+                if (names.empty()) continue;
+                std::vector<dsh::pet::overlay::MenuItem> items;
+                items.reserve(names.size());
+                for (std::size_t index = 0; index < names.size(); ++index) {
+                    items.push_back({names[index], static_cast<int>(index), true});
+                }
+                for (auto& [id, animation] : animations) {
+                    if (id != info.id) continue;
+                    animation->SetMenu(std::move(items), platform::Point{info.bounds.w / 2,
+                                                                     info.bounds.h / 3});
+                    break;
+                }
+            }
+        }
+        if (options.captureFrameDir.has_value()) {
+            // 自检读回：RequestCapture 让窗口层在下一次 Present 后复制后台缓冲，再由 TakeCapture 取回。
+            const std::filesystem::path directory =
+                std::filesystem::path(dsh::common::WideFromUtf8(*options.captureFrameDir));
+            std::error_code error;
+            std::filesystem::create_directories(directory, error);
+            for (const PetWindowInfo& info : pets.Windows()) {
+                std::vector<std::uint8_t> pixels;
+                int width = 0;
+                int height = 0;
+                if (!pets.CaptureFrame(info.id, &pixels, &width, &height)) {
+                    DSH_LOG_WARN("capture frame failed for {}", info.id);
+                    continue;
+                }
+                const auto file = directory / (info.id + ".bgra");
+                std::ofstream out(file, std::ios::binary);
+                out.write(reinterpret_cast<const char*>(pixels.data()),
+                          static_cast<std::streamsize>(pixels.size()));
+                std::ofstream meta(directory / (info.id + ".txt"));
+                meta << width << " " << height << "\n";
+                DSH_LOG_INFO("captured {}x{} canvas to {}", width, height,
+                             dsh::common::PathToUtf8(file));
+            }
         }
         const int presented = pets.PresentAll();
         DSH_LOG_INFO("animation pipeline: {} pet(s), first frame presented on {} window(s)", running,
@@ -503,6 +670,13 @@ int Run(HINSTANCE instance, const AppOptions& options) {
     }
 #endif
 
+    // 帧节拍：用真实窗口的 WM_TIMER 驱动（GetMessage 阻塞等消息，空闲时 CPU ≈ 0）。
+    const HWND frame_timer_target = tray_owner;
+    const auto arm_frame_timer = [frame_timer_target](DWORD delay_ms) {
+        if (frame_timer_target == nullptr) return;
+        ::SetTimer(frame_timer_target, kFrameTimerId, delay_ms < 4 ? 4 : delay_ms, nullptr);
+    };
+    arm_frame_timer(8);
     DSH_LOG_INFO("entering message loop");
 
     // 消息泵 + 帧节拍：不用 SetTimer（NULL hwnd 的 WM_TIMER 在本进程实测收不到），
@@ -531,6 +705,14 @@ int Run(HINSTANCE instance, const AppOptions& options) {
         std::uint64_t cpu_start_100ns = 0;
         std::uint64_t wall_start_100ns = 0;
         double first_frame_ms = -1;
+        // 相位耗时（微秒）：定位“空闲 CPU 为何不为 0”。
+        double us_msg = 0;
+        double us_poll = 0;
+        double us_tick = 0;
+        double us_wait = 0;
+        double us_loop = 0;
+        // 消息类型直方图：找出“每拍 15ms 到底在处理什么消息”。
+        std::map<UINT, long long> message_counts;
     } probe;
     const std::int64_t run_started_ms = static_cast<std::int64_t>(::GetTickCount64());
     if (options.perfProbeSeconds > 0.0) {
@@ -549,39 +731,73 @@ int Run(HINSTANCE instance, const AppOptions& options) {
 
     int exit_code = 0;
     bool running = true;
+    // 阻塞等消息：空闲时 GetMessage 不占 CPU；帧节拍由 kFrameTimerId 的 WM_TIMER 驱动。
     while (running) {
-        while (::PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE) != 0) {
-            if (message.message == WM_QUIT) {
-                exit_code = static_cast<int>(message.wParam);
-                running = false;
-                break;
-            }
-            if (message.message == kMessageExit) {
-                DSH_LOG_INFO("exit requested; leaving message loop");
-                running = false;
-                break;
-            }
-            if (message.message == kMessageWake) {
-                DSH_LOG_INFO("wake request: opening settings window");
+        const BOOL got = ::GetMessageW(&message, nullptr, 0, 0);
+        if (got <= 0) {
+            if (got == 0) exit_code = static_cast<int>(message.wParam);
+            break;
+        }
+        if (probe.active) ++probe.message_counts[message.message];
+        if (message.message == kMessageExit) {
+            DSH_LOG_INFO("exit requested; leaving message loop");
+            running = false;
+            break;
+        }
+        if (message.message == kMessageWake) {
+            DSH_LOG_INFO("wake request: opening settings window");
 #if DSH_HAVE_HOST
-                if (settings_ready) settings_window.Show();
+            if (settings_ready) settings_window.Show();
 #endif
-                continue;
-            }
+            continue;
+        }
+        if (!(message.message == WM_TIMER && message.wParam == kFrameTimerId)) {
             ::TranslateMessage(&message);
             ::DispatchMessageW(&message);
+            continue;
         }
-        if (!running) break;
+        const double loop_start_us = probe.active ? QpcMicros() : 0.0;
+        const double after_msg_us = loop_start_us;
         const std::int64_t now_ms = static_cast<std::int64_t>(::GetTickCount64());
-        if (now_ms - last_ui_poll_ms >= 250) {
+        static const bool poll_disabled = dsh::common::EnvironmentVariableUtf8(L"DSH_PET_NO_POLL").has_value();
+        if (!poll_disabled && now_ms - last_ui_poll_ms >= 250) {
             last_ui_poll_ms = now_ms;
             if (poll_state) poll_state();
 #if DSH_HAVE_HOST
             chat_backend.PollReplies();
 #endif
         }
+        const double before_poll_us = probe.active ? QpcMicros() : 0.0;
         const std::int64_t tick_start_ms = static_cast<std::int64_t>(::GetTickCount64());
+        const double tick_start_us = probe.active ? QpcMicros() : 0.0;
         const int presented_now = pets.Tick();
+
+        // 运动推进：拖拽弹簧 / 抛掷飞行 → 移动窗口（窗口原点 = 宠物盒 - 余量）。
+        if (!motions.empty()) {
+            const std::int64_t motion_now = static_cast<std::int64_t>(::GetTickCount64());
+            double dt = last_motion_tick_ms == 0
+                            ? 1.0 / 60.0
+                            : static_cast<double>(motion_now - last_motion_tick_ms) / 1000.0;
+            last_motion_tick_ms = motion_now;
+            dt = std::clamp(dt, 0.001, 1.0 / 30.0);
+            for (const auto& [id, motion] : motions) {
+                const auto step = motion->Tick(dt);
+                if (!step.moved) continue;
+                platform::Rect bounds{};
+                if (!pets.BoundsOf(id, &bounds)) continue;
+                const auto margin = motion_margins[id];
+                bounds.x = static_cast<int>(std::lround(motion->x() * motion_scale)) - margin.first;
+                bounds.y = static_cast<int>(std::lround(motion->y() * motion_scale)) - margin.second;
+                pets.MoveWindow(id, bounds);
+                for (auto& [animation_id, animation] : animations) {
+                    if (animation_id != id) continue;
+                    if (step.landed) animation->PlayPool("idle");
+                    break;
+                }
+            }
+        }
+
+        const double tick_end_us = probe.active ? QpcMicros() : 0.0;
         if (probe.active) {
             ++probe.ticks;
             const std::int64_t tick_end_ms = static_cast<std::int64_t>(::GetTickCount64());
@@ -615,14 +831,43 @@ int Run(HINSTANCE instance, const AppOptions& options) {
                 const double rss_mib = static_cast<double>(counters.WorkingSetSize) / (1024.0 * 1024.0);
                 const double private_mib = static_cast<double>(counters.PrivateUsage) / (1024.0 * 1024.0);
                 const double avg_fps = wall_s > 0 ? static_cast<double>(probe.frames) / wall_s : 0.0;
+                double produce_us = 0;
+                double present_us = 0;
+                pets.TakeFrameTimings(&produce_us, &present_us);
+                DSH_LOG_INFO("perf split: produce ms/frame={:.2f} present ms/frame={:.2f}",
+                             probe.frames > 0 ? produce_us / probe.frames / 1000.0 : 0.0,
+                             probe.frames > 0 ? present_us / probe.frames / 1000.0 : 0.0);
                 DSH_LOG_INFO(
                     "perf: seconds={:.1f} pets={} frames={} ticks={} avg_fps={:.1f} avg_frame_ms={:.2f} "
                     "worst_frame_ms={:.1f} first_frame_ms={:.0f} cpu_pct={:.2f} rss_mib={:.1f} "
-                    "private_mib={:.1f}",
+                    "private_mib={:.1f} ms/loop msg={:.2f} poll={:.2f} tick={:.2f} wait={:.2f} total={:.2f}",
                     wall_s, pets.WindowCount(), probe.frames, probe.ticks, avg_fps,
                     probe.frames > 0 ? probe.total_frame_ms / probe.frames : 0.0,
                     probe.worst_frame_ms,
-                    probe.first_frame_ms < 0 ? 0.0 : probe.first_frame_ms, cpu_pct, rss_mib, private_mib);
+                    probe.first_frame_ms < 0 ? 0.0 : probe.first_frame_ms, cpu_pct, rss_mib, private_mib,
+                    probe.ticks > 0 ? probe.us_loop / probe.ticks / 1000.0 : 0.0,
+                    probe.ticks > 0 ? probe.us_msg / probe.ticks / 1000.0 : 0.0,
+                    probe.ticks > 0 ? probe.us_poll / probe.ticks / 1000.0 : 0.0,
+                    probe.ticks > 0 ? probe.us_tick / probe.ticks / 1000.0 : 0.0,
+                    probe.ticks > 0 ? probe.us_wait / probe.ticks / 1000.0 : 0.0,
+                    probe.ticks > 0 ? probe.us_loop / probe.ticks / 1000.0 : 0.0);
+                {
+                    std::vector<std::pair<long long, UINT>> top;
+                    for (const auto& [id, count] : probe.message_counts) top.emplace_back(count, id);
+                    std::sort(top.begin(), top.end(), [](const auto& a, const auto& b) {
+                        return a.first > b.first;
+                    });
+                    std::string summary;
+                    for (std::size_t i = 0; i < top.size() && i < 6; ++i) {
+                        if (!summary.empty()) summary += " ";
+                        summary += "0x" + [&] {
+                            char buffer[16]{};
+                            std::snprintf(buffer, sizeof(buffer), "%04X", top[i].second);
+                            return std::string(buffer);
+                        }() + "=" + std::to_string(top[i].first);
+                    }
+                    DSH_LOG_INFO("perf messages: {}", summary);
+                }
                 DSH_LOG_INFO("perf probe finished; exiting");
                 ::timeEndPeriod(1);
                 running = false;
@@ -636,7 +881,14 @@ int Run(HINSTANCE instance, const AppOptions& options) {
             if (until_next <= 0) continue;
             wait_ms = static_cast<DWORD>(std::min<DWORD>(wait_ms, static_cast<DWORD>(until_next)));
         }
-        ::MsgWaitForMultipleObjectsEx(0, nullptr, wait_ms, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
+        arm_frame_timer(wait_ms);
+        if (probe.active) {
+            const double after_wait_us = QpcMicros();
+            probe.us_msg += after_msg_us - loop_start_us;
+            probe.us_poll += before_poll_us - after_msg_us;
+            probe.us_tick += tick_end_us - tick_start_us;
+            probe.us_loop += after_wait_us - loop_start_us;
+        }
     }
 
 #if DSH_HAVE_HOST

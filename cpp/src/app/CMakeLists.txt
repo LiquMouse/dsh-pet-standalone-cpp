@@ -3,6 +3,9 @@
 add_library(dsh_app_core STATIC
     src/pet_layout.cpp
     src/data_migration.cpp)
+
+# 运动胶水依赖 behavior 纯物理层（dsh_behavior 由 pet 模块自动纳管）。
+target_link_libraries(dsh_app_core PUBLIC dsh_behavior)
 target_include_directories(dsh_app_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(dsh_app_core PUBLIC dsh_project dsh_platform)
 dsh_apply_warnings(dsh_app_core)
@@ -14,6 +17,7 @@ add_executable(dsh-pet-ng WIN32
     src/single_instance.cpp
     src/pet_runtime.cpp
     src/pet_animation.cpp
+    src/pet_motion.cpp
     src/ui_backend.cpp)
 
 if(NOT DSH_MODULE_TARGETS)

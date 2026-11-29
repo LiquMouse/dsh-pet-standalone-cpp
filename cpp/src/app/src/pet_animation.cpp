@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstdlib>
 #include <random>
+#include <string_view>
 
 #include "dsh/common/log.h"
 #include "dsh/common/paths.h"
@@ -147,10 +148,13 @@ struct PetAnimation::Impl {
   dsh::pet::anim::AnimDecoder decoder;
   dsh::pet::anim::Playlist playlist;
   std::unique_ptr<dsh::pet::overlay::FrameComposer> composer;
-  std::vector<std::uint8_t> canvas;
   std::string currentClip;
   int64_t clipStartedMs = 0;
   std::string bubbleText;
+  std::vector<dsh::pet::overlay::MenuItem> menuItems;
+  platform::Point menuAnchor{0, 0};
+  bool menuOpen = false;
+  bool menuWasOpen = false;
   std::string lastComposedBubble;
   int lastComposedFrame = -1;
   std::string workState;
@@ -242,6 +246,43 @@ void PetAnimation::PlayNamed(std::string name) {
   impl_->OpenClip(name, &error);
 }
 
+void PetAnimation::PlayPool(std::string_view pool) {
+  if (impl_ == nullptr) return;
+  const auto& lib = impl_->playlist.Library();
+  const std::vector<std::string>* clips = nullptr;
+  if (pool == "drag") clips = &lib.drag;
+  else if (pool == "clicks") clips = &lib.clicks;
+  else if (pool == "turn") clips = &lib.turn;
+  else if (pool == "idle") clips = &lib.idle;
+  if (clips == nullptr || clips->empty()) return;
+  static std::mt19937 rng(std::random_device{}());
+  const std::string name = dsh::pet::anim::PickOne(*clips, impl_->currentClip, rng);
+  if (name.empty()) return;
+  std::string error;
+  impl_->OpenClip(name, &error);
+}
+
+void PetAnimation::SetMenu(std::vector<dsh::pet::overlay::MenuItem> items,
+                           platform::Point anchor) {
+  if (impl_ == nullptr) return;
+  impl_->menuItems = std::move(items);
+  impl_->menuAnchor = anchor;
+  impl_->menuOpen = !impl_->menuItems.empty();
+}
+
+void PetAnimation::ClearMenu() {
+  if (impl_ == nullptr) return;
+  impl_->menuOpen = false;
+  impl_->menuItems.clear();
+}
+
+int PetAnimation::HitTestMenu(platform::Point canvas_point) const {
+  if (impl_ == nullptr || !impl_->menuOpen || !impl_->composer) return -1;
+  return impl_->composer->HitTestMenu(canvas_point);
+}
+
+bool PetAnimation::MenuOpen() const { return impl_ != nullptr && impl_->menuOpen; }
+
 void PetAnimation::SetSayText(std::string text) {
   if (impl_ != nullptr) impl_->bubbleText = std::move(text);
 }
@@ -293,7 +334,9 @@ bool PetAnimation::Produce(std::vector<std::uint8_t>* bgra, int* width, int* hei
   // 帧节拍：内容没变就不重新合成/Present。空闲时（24fps 素材）CPU 才能压到 1% 以下；
   // 否则 8ms 一拍会以 125fps 反复合成同一张画面。
   const int frame_index = impl.decoder.CurrentFrameIndex();
-  if (frame_index == impl.lastComposedFrame && impl.bubbleText == impl.lastComposedBubble) {
+  const bool menu_dirty = impl.menuOpen != impl.menuWasOpen;
+  if (frame_index == impl.lastComposedFrame && impl.bubbleText == impl.lastComposedBubble &&
+      !menu_dirty) {
     return false;
   }
 
@@ -307,12 +350,18 @@ bool PetAnimation::Produce(std::vector<std::uint8_t>* bgra, int* width, int* hei
   input.petRect = impl.options.petRect;
   input.bottomPad = impl.options.bottomPadPx;
   input.bubble.text = impl.bubbleText;
+  if (impl.menuOpen) {
+    input.menu = impl.menuItems;
+    input.menuAnchor = impl.menuAnchor;
+  }
   input.font = ParseFont(impl.options.fontJson);
   input.dpiScale = impl.options.dpiScale;
 
   int canvas_width = 0;
   int canvas_height = 0;
-  if (!impl.composer->Compose(input, &impl.canvas, &canvas_width, &canvas_height)) {
+  // 直接写调用方缓冲（PetRuntime 提供跨帧复用的 window.canvas）：合成器据此判断“同一指针 =
+  // 复用”，只清/重绘脏区。若先写内部 vector 再 move 出去，下一帧必然重新分配+清零整幅画布。
+  if (!impl.composer->Compose(input, bgra, &canvas_width, &canvas_height)) {
     static bool logged = false;
     if (!logged) {
       logged = true;
@@ -330,8 +379,8 @@ bool PetAnimation::Produce(std::vector<std::uint8_t>* bgra, int* width, int* hei
     diagnosed = true;
     std::size_t opaque = 0;
     std::size_t partial = 0;
-    for (std::size_t i = 3; i < impl.canvas.size(); i += 4) {
-      const auto alpha = impl.canvas[i];
+    for (std::size_t i = 3; i < bgra->size(); i += 4) {
+      const auto alpha = (*bgra)[i];
       if (alpha == 255) ++opaque;
       else if (alpha != 0) ++partial;
     }
@@ -345,11 +394,10 @@ bool PetAnimation::Produce(std::vector<std::uint8_t>* bgra, int* width, int* hei
 
   impl.lastComposedFrame = frame_index;
   impl.lastComposedBubble = impl.bubbleText;
-  *bgra = std::move(impl.canvas);
+  impl.menuWasOpen = impl.menuOpen;
   *width = canvas_width;
   *height = canvas_height;
-  // 画布交给调用方（窗口层 Present 立即使用）；不要把 vector 再搬回 impl.canvas——
-  // 那样 *bgra 会变成空 vector，Present 拿到 nullptr。下一拍 Compose 会按需重新分配。
+  return true;
 }
 
 std::int64_t PetAnimation::MsUntilNextFrame() const {

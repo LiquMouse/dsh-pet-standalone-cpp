@@ -35,6 +35,14 @@ struct PetWindowInfo {
   int configSize = 0;
 };
 
+/// 指针事件回调（屏幕坐标，物理像素）。由 app 层转成 DIP 后喂给运动逻辑。
+struct PetPointerCallbacks {
+  std::function<void(int button, bool down, platform::Point screen)> button;
+  std::function<void(platform::Point screen)> move;
+  /// 返回 true = 该点在自绘气泡/菜单上，应算命中（HTCLIENT）。
+  std::function<bool(platform::Point screen)> hit_test;
+};
+
 struct PetRuntimeOptions {
   std::filesystem::path packageRoot;
   std::filesystem::path dshHome;
@@ -64,6 +72,22 @@ class PetRuntime {
   /// 某条目（main / pet pack 前缀）的合并后配置 JSON；找不到返回空串。
   std::string EntryConfigJson(const std::string& entry) const;
 
+  /// 注入指针回调（拖拽/点击/右键菜单用）。
+  void SetPointerCallbacks(const std::string& petId, PetPointerCallbacks callbacks);
+
+  /// 按窗口矩形移动窗口（物理像素）；窗口内的宠物盒位置保持相对不变。
+  bool MoveWindow(const std::string& petId, platform::Rect bounds);
+
+  /// 自检：读回某只宠物最近一次 Present 的画布（BGRA，stride = width*4）。
+  bool CaptureFrame(const std::string& petId, std::vector<std::uint8_t>* pixels, int* width,
+                    int* height);
+
+  /// 窗口所在显示器的 DPI（GetDpiForWindow）。
+  unsigned WindowDpiOf(const std::string& petId) const;
+
+  /// 当前枚举到的显示器列表（物理像素）。
+  const std::vector<platform::MonitorDesc>& Monitors() const;
+
   /// 给某只宠物注入帧生产者；未注入时窗口保持全透明（调试用）。
   void SetFrameProducer(const std::string& petId, FrameProducer producer);
 
@@ -80,6 +104,12 @@ class PetRuntime {
 
   /// 当前窗口矩形（验收/自检用）。
   bool BoundsOf(const std::string& petId, platform::Rect* bounds) const;
+
+  /// 性能探针用：取出（并清零）上一阶段累计的“解码+合成”与“Present”微秒数。
+  void TakeFrameTimings(double* produce_us, double* present_us);
+
+  /// 第一个窗口使用的 D3D11 适配器名（排障/验收；无窗口返回空）。
+  std::wstring FirstAdapterName() const;
 
   /// 每只宠物的服务器端口无关的短诊断串（写日志用）。
   std::string DescribeWindows() const;

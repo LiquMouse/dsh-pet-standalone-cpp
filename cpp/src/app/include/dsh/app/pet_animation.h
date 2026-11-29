@@ -13,6 +13,7 @@
 #include <vector>
 
 #include <dsh/platform/dpi_geometry.h>
+#include <dsh/pet/overlay/menu_layout.h>
 
 #include "dsh/app/pet_runtime.h"
 
@@ -51,6 +52,16 @@ class PetAnimation {
 
   /// 立即播放指定动画（/state 的 pets.<id>.anim 叶子，POST /anim 的落地方式）。
   void PlayNamed(std::string name);
+
+  /// 右键菜单：设置当前要画的菜单项与锚点（画布坐标），ClearMenu 关闭。
+  void SetMenu(std::vector<dsh::pet::overlay::MenuItem> items, platform::Point anchor);
+  void ClearMenu();
+  /// 菜单命中：画布坐标 → actionId（-1 = 没点到可用项）。
+  int HitTestMenu(platform::Point canvas_point) const;
+  bool MenuOpen() const;
+
+  /// 从动画池随机播一个：pool ∈ {"drag","clicks","turn","idle","sleep","wake"}。
+  void PlayPool(std::string_view pool);
 
   /// 工作状态档位（thinking/working/result/waiting/success/error/compacting/subagent；空串 = 空闲）。
   /// 档位变化时切到 events.workStatus 对应动画。

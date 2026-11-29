@@ -19,6 +19,10 @@ struct AppOptions {
     bool showHelp = false;
     // --no-host：只起进程不起本地 HTTP 服务（窗口层自检、单实例验收时用）。
     bool noHost = false;
+    // --capture-frame <dir>：启动后把第一帧合成画布写成 <dir>/<pet>.bgra（验收像素证据）。
+    std::optional<std::string> captureFrameDir;
+    // --demo-menu：启动后在宠物中心弹出「动作」菜单（验收截图/性能矩阵用）。
+    bool demoMenu = false;
     // --perf-probe <seconds>：跑指定秒数后打印性能摘要并退出（M9 验收用）；0 = 关闭。
     double perfProbeSeconds = 0.0;
     // --open-settings / --open-chat：启动后直接打开对应窗口（验收截图用）。

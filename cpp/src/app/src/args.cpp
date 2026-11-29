@@ -71,6 +71,28 @@ AppOptions ParseCommandLine(const std::vector<std::wstring>& arguments) {
             options.openChat = true;
             continue;
         }
+        if (StartsWith(argument, L"--capture-frame")) {
+            std::wstring value;
+            if (StartsWith(argument, L"--capture-frame=")) {
+                value = argument.substr(16);
+            } else if (argument == L"--capture-frame") {
+                if (index + 1 >= arguments.size()) {
+                    options.warnings.push_back(OptionValueMissing(L"--capture-frame"));
+                    continue;
+                }
+                value = arguments[++index];
+            } else {
+                options.warnings.push_back("unknown option ignored: " +
+                                           dsh::common::Utf8FromWide(argument));
+                continue;
+            }
+            if (!value.empty()) options.captureFrameDir = dsh::common::Utf8FromWide(value);
+            continue;
+        }
+        if (argument == L"--demo-menu") {
+            options.demoMenu = true;
+            continue;
+        }
         if (StartsWith(argument, L"--perf-probe")) {
             std::wstring value;
             if (StartsWith(argument, L"--perf-probe=")) {
@@ -177,6 +199,8 @@ std::string UsageText() {
     text.append("  --no-host          Do not start the local HTTP service (window self-checks).\n");
     text.append("  --open-settings    Open the settings window right after startup (screenshots).\n");
     text.append("  --open-chat        Open the chat window right after startup (screenshots).\n");
+    text.append("  --capture-frame <dir>  Write the first composited canvas as raw BGRA (pixel checks).\n");
+    text.append("  --demo-menu        Open the pet action menu after startup (screenshots).\n");
     text.append("  --perf-probe <sec> Run for <sec> seconds, print a perf summary, then exit.\n");
     text.append("  --test-pattern     Draw a soft-edged disc in each pet window (alpha/hit-test checks).\n");
     text.append("  --version, -V      Print version information and exit.\n");

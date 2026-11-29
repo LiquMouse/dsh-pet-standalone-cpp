@@ -96,6 +96,7 @@ struct OverlayWindow::Impl {
   ComPtr<ID2D1Bitmap1> canvasBitmap;
   bool canvasReady = false;
 
+  ComPtr<IDXGISwapChain3> swapchain3;
   ComPtr<ID3D11Texture2D> backBuffers[kSwapChainBufferCount];
   ComPtr<ID3D11Texture2D> staging;
   int bufferW = 0;
@@ -116,6 +117,11 @@ struct OverlayWindow::Impl {
 
   HRESULT lastError = S_OK;
   int errorStage = 0;
+
+  // 实际使用的 D3D11 适配器（排障：本机有 NVIDIA 与虚拟显示器两个适配器）。
+  std::wstring adapterName;
+  unsigned adapterVendorId = 0;
+  unsigned long long adapterDedicatedVideoMemory = 0;
 
   static LRESULT CALLBACK WndProcThunk(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
     auto* self = reinterpret_cast<Impl*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
@@ -246,6 +252,18 @@ struct OverlayWindow::Impl {
       errorStage = 1;
       return false;
     }
+    ComPtr<IDXGIDevice> dxgiDevice;
+    if (SUCCEEDED(d3dDevice.As(&dxgiDevice))) {
+      ComPtr<IDXGIAdapter> adapter;
+      if (SUCCEEDED(dxgiDevice->GetAdapter(&adapter))) {
+        DXGI_ADAPTER_DESC desc{};
+        if (SUCCEEDED(adapter->GetDesc(&desc))) {
+          adapterName = desc.Description;
+          adapterVendorId = desc.VendorId;
+          adapterDedicatedVideoMemory = static_cast<unsigned long long>(desc.DedicatedVideoMemory);
+        }
+      }
+    }
     return true;
   }
 
@@ -291,6 +309,9 @@ struct OverlayWindow::Impl {
       errorStage = 3;
       return false;
     }
+    // flip-model 交换链的“当前后台缓冲”由 DXGI 自己轮转，不能靠本地计数器猜——
+    // 猜错就会把这一帧画进不在呈现位的那块缓冲，表现为**画面频闪**（本机实测）。
+    swapchain.As(&swapchain3);
 
     hr = DCompositionCreateDevice(dxgiDevice.Get(), IID_PPV_ARGS(&dcompDevice));
     if (FAILED(hr)) {
@@ -642,7 +663,12 @@ bool OverlayWindow::Present(const FrameView& frame) {
     self.hitTester.SetOpaque(frame.width, frame.height);
   }
 
-  const UINT index = self.nextBufferIndex;
+  // 始终画进 DXGI 报告的当前后台缓冲（没有 SwapChain3 时才退回本地计数）。
+  UINT index = self.nextBufferIndex;
+  if (self.swapchain3 != nullptr) {
+    const UINT current = self.swapchain3->GetCurrentBackBufferIndex();
+    if (current < kSwapChainBufferCount && self.backBuffers[current] != nullptr) index = current;
+  }
   ID3D11Texture2D* backBuffer = self.backBuffers[index].Get();
   if (backBuffer == nullptr) return false;
 
@@ -749,6 +775,8 @@ bool OverlayWindow::TakeCapture(std::vector<std::uint8_t>* bgra, int* width, int
 Point OverlayWindow::ClientOrigin() const {
   return IsValid() ? impl_->ClientOrigin() : Point{};
 }
+
+std::wstring OverlayWindow::AdapterName() const { return impl_->adapterName; }
 
 std::string OverlayWindow::ExStyleString() const {
   if (!IsValid()) return "0x00000000()";

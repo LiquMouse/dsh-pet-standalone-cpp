@@ -120,6 +120,9 @@ class OverlayWindow {
   /// 样式串（验收记录用），如 "0x00080108(NOREDIRECTIONBITMAP|TOOLWINDOW|NOACTIVATE|TOPMOST)"。
   std::string ExStyleString() const;
 
+  /// 实际使用的 D3D11 适配器描述（验收/排障：确认没有落到虚拟显示或 WARP 上）。
+  std::wstring AdapterName() const;
+
  private:
   OverlayWindow();
   struct Impl;

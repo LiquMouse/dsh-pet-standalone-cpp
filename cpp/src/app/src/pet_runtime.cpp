@@ -11,6 +11,7 @@
 
 #include "dsh/app/pet_layout.h"
 #include "dsh/common/log.h"
+#include "dsh/common/paths.h"
 #include "config_store.hpp"
 #include "json_types.hpp"
 #include "paths.hpp"
@@ -133,17 +134,38 @@ struct PetRuntime::Impl {
   std::string configVersion;
   std::int64_t lastVersionCheckMs = 0;
 
+  // 把 OverlayWindowEvents 的虚函数转给 app 的 std::function 回调。
+  class EventAdapter : public platform::OverlayWindowEvents {
+   public:
+    static constexpr int kHitClient = 1;  // HTCLIENT
+    PetPointerCallbacks callbacks;
+    void OnMouseButton(int button, bool down, platform::Point screen) override {
+      if (callbacks.button) callbacks.button(button, down, screen);
+    }
+    void OnMouseMove(platform::Point screen) override {
+      if (callbacks.move) callbacks.move(screen);
+    }
+    int OnHitTest(platform::Point screen, int default_result) override {
+      if (callbacks.hit_test && callbacks.hit_test(screen)) return kHitClient;
+      return default_result;
+    }
+  };
+
   struct Window {
     PetView view;
     platform::Rect bounds;
     platform::Rect pet_rect;
     int bottom_pad = 0;
     std::unique_ptr<platform::OverlayWindow> window;
+    std::unique_ptr<EventAdapter> events;
     FrameProducer producer;
     std::vector<std::uint8_t> canvas;
   };
 
   std::vector<Window> windows;
+  std::vector<platform::MonitorDesc> monitors;
+  double produce_us = 0;
+  double present_us = 0;
 };
 
 PetRuntime::PetRuntime() : impl_(std::make_unique<Impl>()) {}
@@ -161,7 +183,17 @@ bool PetRuntime::Reload(const PetRuntimeOptions& options, std::string* error) {
     const dsh::host::Json merged = store.MergeAll();
     const std::vector<PetView> pets = CollectPets(merged);
     const std::vector<platform::MonitorDesc> monitors = EnumerateMonitors();
-    const int primary = PrimaryIndex(monitors);
+    impl_->monitors = monitors;
+    int primary = PrimaryIndex(monitors);
+    // 排障/验收：DSH_PET_MONITOR_INDEX=n 强制把宠物放到第 n 块屏（多屏/多适配器机器上用）。
+    if (const auto override_index = dsh::common::EnvironmentVariableUtf8(L"DSH_PET_MONITOR_INDEX");
+        override_index.has_value()) {
+      try {
+        const int index = std::stoi(*override_index);
+        if (index >= 0 && index < static_cast<int>(monitors.size())) primary = index;
+      } catch (const std::exception&) {
+      }
+    }
     for (const PetView& pet : pets) {
       const platform::MonitorDesc& monitor = monitors[static_cast<std::size_t>(primary)];
       const double scale = platform::ScaleFromDpi(monitor.dpi);
@@ -196,6 +228,8 @@ bool PetRuntime::Reload(const PetRuntimeOptions& options, std::string* error) {
       entry.bottom_pad = static_cast<int>(std::lround(static_cast<double>(placement.pet.h) *
                                                 (kCanvasH - kFeetY) / kCanvasH));
       entry.window = std::move(window);
+      entry.events = std::make_unique<Impl::EventAdapter>();
+      entry.window->SetEvents(entry.events.get());
       if (const auto it = producers.find(pet.id); it != producers.end()) {
         entry.producer = it->second;
       }
@@ -272,6 +306,16 @@ void PetRuntime::SetFrameProducer(const std::string& petId, FrameProducer produc
 }
 
 int PetRuntime::Tick() {
+  static const double qpc_frequency = [] {
+    LARGE_INTEGER value{};
+    ::QueryPerformanceFrequency(&value);
+    return value.QuadPart > 0 ? static_cast<double>(value.QuadPart) : 1.0;
+  }();
+  const auto qpc_us = [&] {
+    LARGE_INTEGER counter{};
+    ::QueryPerformanceCounter(&counter);
+    return static_cast<double>(counter.QuadPart) * 1000000.0 / qpc_frequency;
+  };
   const std::int64_t now = static_cast<std::int64_t>(::GetTickCount64());
   static std::int64_t last_heartbeat_ms = 0;
   if (last_heartbeat_ms == 0) last_heartbeat_ms = now;
@@ -309,16 +353,29 @@ int PetRuntime::Tick() {
     // 生产者允许两种用法：自己填尺寸，或沿用窗口尺寸（默认给窗口尺寸，方便“整窗画布”的合成器）。
     int width = window.bounds.w;
     int height = window.bounds.h;
-    if (!window.producer(&window.canvas, &width, &height)) continue;
+    const double produce_start = qpc_us();
+    const bool produced = window.producer(&window.canvas, &width, &height);
+    impl_->produce_us += qpc_us() - produce_start;
+    if (!produced) continue;
     if (width <= 0 || height <= 0) continue;
     platform::FrameView frame;
     frame.bgra = window.canvas.data();
     frame.width = width;
     frame.height = height;
     frame.stride = width * 4;
-    if (window.window->Present(frame)) ++presented;
+    const double present_start = qpc_us();
+    const bool ok = window.window->Present(frame);
+    impl_->present_us += qpc_us() - present_start;
+    if (ok) ++presented;
   }
   return presented;
+}
+
+void PetRuntime::TakeFrameTimings(double* produce_us, double* present_us) {
+  if (produce_us != nullptr) *produce_us = impl_->produce_us;
+  if (present_us != nullptr) *present_us = impl_->present_us;
+  impl_->produce_us = 0;
+  impl_->present_us = 0;
 }
 
 int PetRuntime::PresentAll() { return Tick(); }
@@ -338,6 +395,83 @@ bool PetRuntime::BoundsOf(const std::string& petId, platform::Rect* bounds) cons
     return true;
   }
   return false;
+}
+
+void PetRuntime::SetPointerCallbacks(const std::string& petId, PetPointerCallbacks callbacks) {
+  for (auto& window : impl_->windows) {
+    if (window.view.id == petId && window.events) {
+      window.events->callbacks = std::move(callbacks);
+      return;
+    }
+  }
+}
+
+bool PetRuntime::MoveWindow(const std::string& petId, platform::Rect bounds) {
+  for (auto& window : impl_->windows) {
+    if (window.view.id != petId || !window.window) continue;
+    const int dx = bounds.x - window.bounds.x;
+    const int dy = bounds.y - window.bounds.y;
+    window.bounds = bounds;
+    window.pet_rect.x += dx;
+    window.pet_rect.y += dy;
+    window.window->SetBounds(bounds);
+    return true;
+  }
+  return false;
+}
+
+bool PetRuntime::CaptureFrame(const std::string& petId, std::vector<std::uint8_t>* pixels,
+                              int* width, int* height) {
+  for (auto& window : impl_->windows) {
+    if (window.view.id != petId || !window.window) continue;
+    const auto present_current = [&window]() {
+      if (!window.producer) return;
+      int w = window.bounds.w;
+      int h = window.bounds.h;
+      window.producer(&window.canvas, &w, &h);
+      if (window.canvas.empty()) return;
+      platform::FrameView frame;
+      frame.bgra = window.canvas.data();
+      frame.width = w;
+      frame.height = h;
+      frame.stride = w * 4;
+      window.window->Present(frame);
+    };
+    present_current();
+    const bool requesting = (window.window->RequestCapture(), true);
+    (void)requesting;
+    present_current();
+    const bool ok = window.window->TakeCapture(pixels, width, height);
+    DSH_LOG_INFO("capture diag: canvas={} bytes, capture_ok={}", window.canvas.size(), ok);
+    if (!ok && pixels != nullptr && !window.canvas.empty()) {
+      // 窗口层读回不可用时，退回“合成画布本身”作为像素证据（至少能区分合成 vs 呈现）。
+      *pixels = window.canvas;
+      if (width != nullptr) *width = window.bounds.w;
+      if (height != nullptr) *height = window.bounds.h;
+      return true;
+    }
+    return ok;
+  }
+  return false;
+}
+
+unsigned PetRuntime::WindowDpiOf(const std::string& petId) const {
+  for (const auto& window : impl_->windows) {
+    if (window.view.id == petId && window.window) return window.window->WindowDpi();
+  }
+  return 96;
+}
+
+const std::vector<platform::MonitorDesc>& PetRuntime::Monitors() const {
+  static const std::vector<platform::MonitorDesc> empty;
+  return impl_ ? impl_->monitors : empty;
+}
+
+std::wstring PetRuntime::FirstAdapterName() const {
+  for (const auto& window : impl_->windows) {
+    if (window.window) return window.window->AdapterName();
+  }
+  return {};
 }
 
 std::string PetRuntime::DescribeWindows() const {
