@@ -124,9 +124,9 @@ std::string SerializeSaveRequestJson(const SettingsDocument& document);
 // ---------------------------------------------------------------------------
 
 struct ValidationIssue {
-    int petIndex = -1;   // -1 = 全局字段
-    std::string field;   // 字段路径（"pets[0].id"、"physics.restitution"…）
-    std::string message; // 给用户看的中文提示
+    int petIndex = -1;    // -1 = 全局字段
+    std::string field;    // 字段路径（"pets[0].id"、"physics.restitution"…）
+    std::string message;  // 给用户看的中文提示
 };
 
 // 逐字段校验；返回空 = 可以保存。
@@ -160,8 +160,7 @@ struct ChatMemory {
 bool ParseChatMemoryJson(std::string_view json, ChatMemory& out, std::string* error);
 
 // 历史截断：取**尾部** maxRows 行，每行按码点截断到 maxCodepoints（截断处加 …）。
-std::vector<ChatMessage> TruncateChatHistory(const std::vector<ChatMessage>& messages,
-                                             int maxRows,
+std::vector<ChatMessage> TruncateChatHistory(const std::vector<ChatMessage>& messages, int maxRows,
                                              int maxCodepoints);
 
 inline constexpr int kChatHistoryRows = 12;
@@ -187,14 +186,14 @@ enum class TrayCommand {
 struct TrayMenuItem {
     std::wstring label;
     TrayCommand command = TrayCommand::kNone;
-    std::string animationName;          // 仅动作子菜单项
-    std::vector<TrayMenuItem> children; // 仅「动作」分支
+    std::string animationName;           // 仅动作子菜单项
+    std::vector<TrayMenuItem> children;  // 仅「动作」分支
 };
 
 struct TrayState {
     std::string activePet = "main";
-    std::vector<std::pair<std::string, std::string>> pets; // (id, name)
-    std::vector<std::string> animations;                   // 去重后的动画名（首次出现顺序）
+    std::vector<std::pair<std::string, std::string>> pets;  // (id, name)
+    std::vector<std::string> animations;                    // 去重后的动画名（首次出现顺序）
 };
 
 // 解析托盘数据（见 backend.h 文件头）；animations 段缺字段不算错误。

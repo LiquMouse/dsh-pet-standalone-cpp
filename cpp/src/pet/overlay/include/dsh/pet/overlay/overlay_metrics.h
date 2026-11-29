@@ -29,14 +29,14 @@ inline constexpr double kBubbleOverlapRatio = 0.108;
 
 /// config.jsonc 的 font 段（拍平后的每只宠物一份）。
 struct FontConfig {
-  std::string family = "candy";
-  double size = kDefaultFontSize;
-  bool followPet = true;
+    std::string family = "candy";
+    double size = kDefaultFontSize;
+    bool followPet = true;
 };
 
 struct FontPixels {
-  double bubble = kBubbleFontBasePx;
-  double tip = kTipFontBasePx;
+    double bubble = kBubbleFontBasePx;
+    double tip = kTipFontBasePx;
 };
 
 /// 旧版 resolveFontPx：字号 = 基准px × (font.size ÷ 21) × (followPet ? 宠物宽 ÷ 462 : 1)。
@@ -45,21 +45,21 @@ FontPixels ResolveFontPixels(const FontConfig& font, double petWidthPx, double d
 
 /// 气泡布局度量（em 语义，基准 = 气泡正文最终字号；全部为物理像素）。
 struct BubbleMetrics {
-  double fontPx = 0;
-  double lineHeight = 0;        // 1.6 f
-  double padX = 0;              // 0.6593 f
-  double padY = 0;              // 0.4835 f
-  double radius = 0;            // 0.7692 f
-  double subFontPx = 0;         // 0.7692 f
-  double subLineHeight = 0;     // 1.6 × subFontPx
-  double minContentWidth = 0;   // 5.7143 f
-  double maxContentWidth = 0;   // min(10.989 f, 0.5 × 宠物宽)
-  double shadowDy = 0;          // 0.1978 f
-  double shadowBlur = 0;        // 0.7692 f
-  double tailHeight = 0;        // 0.3736 f（气泡尾巴，挂在面板下方）
-  double memeWidth = 0;         // 7.4725 f
-  double memeMargin = 0;        // 0.3736 f
-  double anchorInset = 0;       // 0.108 × 宠物宽（气泡面板底边相对宠物盒顶边的下探量）
+    double fontPx = 0;
+    double lineHeight = 0;       // 1.6 f
+    double padX = 0;             // 0.6593 f
+    double padY = 0;             // 0.4835 f
+    double radius = 0;           // 0.7692 f
+    double subFontPx = 0;        // 0.7692 f
+    double subLineHeight = 0;    // 1.6 × subFontPx
+    double minContentWidth = 0;  // 5.7143 f
+    double maxContentWidth = 0;  // min(10.989 f, 0.5 × 宠物宽)
+    double shadowDy = 0;         // 0.1978 f
+    double shadowBlur = 0;       // 0.7692 f
+    double tailHeight = 0;       // 0.3736 f（气泡尾巴，挂在面板下方）
+    double memeWidth = 0;        // 7.4725 f
+    double memeMargin = 0;       // 0.3736 f
+    double anchorInset = 0;      // 0.108 × 宠物宽（气泡面板底边相对宠物盒顶边的下探量）
 };
 
 BubbleMetrics MeasureBubble(const FontConfig& font, double petWidthPx, double dpiScale = 1.0);
@@ -73,14 +73,14 @@ double BubbleTopMarginPx(const FontConfig& font, double petWidthPx, double dpiSc
 
 /// 悬浮提示度量（旧版按宠物宽度取比例，不跟字号）。
 struct TipMetrics {
-  double fontPx = 0;      // resolveFontPx 的 tip
-  double lineHeight = 0;  // 1.4 × fontPx
-  double padX = 0;        // 0.021 × 宠物宽
-  double padY = 0;        // 0.010 × 宠物宽
-  double radius = 0;      // 0.016 × 宠物宽
-  double gap = 0;         // 0.022 × 宠物宽（光标与提示框的间隙）
-  double maxWidth = 0;    // 0.8 × 宠物宽（含内边距）
-  double borderPx = 1.0;
+    double fontPx = 0;      // resolveFontPx 的 tip
+    double lineHeight = 0;  // 1.4 × fontPx
+    double padX = 0;        // 0.021 × 宠物宽
+    double padY = 0;        // 0.010 × 宠物宽
+    double radius = 0;      // 0.016 × 宠物宽
+    double gap = 0;         // 0.022 × 宠物宽（光标与提示框的间隙）
+    double maxWidth = 0;    // 0.8 × 宠物宽（含内边距）
+    double borderPx = 1.0;
 };
 
 TipMetrics MeasureTooltip(const FontConfig& font, double petWidthPx, double dpiScale = 1.0);
@@ -88,19 +88,19 @@ TipMetrics MeasureTooltip(const FontConfig& font, double petWidthPx, double dpiS
 /// 浮动菜单度量（旧版 MENU_CSS 是固定 DIP：13px 字号 / 150~240 宽 / 4 内边距 / 行内边距 5×12）。
 /// 全部乘 dpiScale 变成物理像素。
 struct MenuMetrics {
-  double fontPx = 0;
-  double lineHeight = 0;   // 1.5 × fontPx
-  double panelPad = 0;     // 4
-  double itemPadX = 0;     // 12
-  double itemPadY = 0;     // 5
-  double rowHeight = 0;    // ceil(itemPadY*2 + lineHeight)
-  double minWidth = 0;     // 150
-  double maxWidth = 0;     // 240
-  double panelRadius = 0;  // 8
-  double itemRadius = 0;   // 6
-  double borderPx = 1.0;
-  double clampInset = 0;   // 4（面板离可用区域边缘的最小距离）
-  double maxHeight = 0;    // min(460, 可用高度)
+    double fontPx = 0;
+    double lineHeight = 0;   // 1.5 × fontPx
+    double panelPad = 0;     // 4
+    double itemPadX = 0;     // 12
+    double itemPadY = 0;     // 5
+    double rowHeight = 0;    // ceil(itemPadY*2 + lineHeight)
+    double minWidth = 0;     // 150
+    double maxWidth = 0;     // 240
+    double panelRadius = 0;  // 8
+    double itemRadius = 0;   // 6
+    double borderPx = 1.0;
+    double clampInset = 0;  // 4（面板离可用区域边缘的最小距离）
+    double maxHeight = 0;   // min(460, 可用高度)
 };
 
 MenuMetrics MeasureMenu(double dpiScale = 1.0);

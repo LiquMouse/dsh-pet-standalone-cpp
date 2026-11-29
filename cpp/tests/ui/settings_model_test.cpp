@@ -1,10 +1,9 @@
 // 设置文档 <-> JSON 映射、字段校验、枚举与数字小工具。
-#include <dsh/ui/model.h>
-
-#include <catch2/catch_test_macros.hpp>
-
 #include <string>
 #include <vector>
+
+#include <catch2/catch_test_macros.hpp>
+#include <dsh/ui/model.h>
 
 using dsh::ui::Corner;
 using dsh::ui::DisplayMode;
@@ -278,7 +277,8 @@ TEST_CASE("pet ids follow the host filename rules", "[settings]") {
 }
 
 TEST_CASE("enums and font whitelist round trip", "[settings]") {
-    for (const DisplayMode mode : {DisplayMode::kWeb, DisplayMode::kDesktop, DisplayMode::kBoth, DisplayMode::kNone}) {
+    for (const DisplayMode mode :
+         {DisplayMode::kWeb, DisplayMode::kDesktop, DisplayMode::kBoth, DisplayMode::kNone}) {
         DisplayMode parsed = DisplayMode::kBoth;
         REQUIRE(ParseDisplayMode(dsh::ui::DisplayModeId(mode), parsed));
         REQUIRE(parsed == mode);
@@ -287,7 +287,8 @@ TEST_CASE("enums and font whitelist round trip", "[settings]") {
     DisplayMode ignored = DisplayMode::kBoth;
     REQUIRE_FALSE(ParseDisplayMode("desk", ignored));
 
-    for (const Corner corner : {Corner::kTopLeft, Corner::kTopRight, Corner::kBottomLeft, Corner::kBottomRight}) {
+    for (const Corner corner :
+         {Corner::kTopLeft, Corner::kTopRight, Corner::kBottomLeft, Corner::kBottomRight}) {
         Corner parsed = Corner::kTopLeft;
         REQUIRE(ParseCorner(dsh::ui::CornerId(corner), parsed));
         REQUIRE(parsed == corner);

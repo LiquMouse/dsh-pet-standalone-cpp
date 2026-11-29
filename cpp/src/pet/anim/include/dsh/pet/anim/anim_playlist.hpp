@@ -29,11 +29,12 @@ struct EventSlot {
 };
 
 struct AnimationEvents {
-    std::vector<EventSlot> balance;     // 6 档：[0,20) [20,40) [40,60) [60,80) [80,100) + 100
-    std::vector<EventSlot> whisper;     // 槽位池：先等概率抽槽，再槽内抽名（避开当前段）
-    std::vector<EventSlot> sleep;       // 槽位池：旧版只用第 0 槽（sleep?.[0]）
-    std::vector<EventSlot> wake;        // 槽位池：旧版只用第 0 槽（wake?.[0]）
-    std::vector<EventSlot> workStatus;  // 8 档：thinking/working/result/waiting/success/error/compacting/subagent
+    std::vector<EventSlot> balance;  // 6 档：[0,20) [20,40) [40,60) [60,80) [80,100) + 100
+    std::vector<EventSlot> whisper;  // 槽位池：先等概率抽槽，再槽内抽名（避开当前段）
+    std::vector<EventSlot> sleep;    // 槽位池：旧版只用第 0 槽（sleep?.[0]）
+    std::vector<EventSlot> wake;     // 槽位池：旧版只用第 0 槽（wake?.[0]）
+    std::vector<EventSlot>
+        workStatus;  // 8 档：thinking/working/result/waiting/success/error/compacting/subagent
 };
 
 struct AnimationWeights {
@@ -98,14 +99,13 @@ std::string PickSlotFromPool(const std::vector<EventSlot>& pool, const std::stri
                              std::mt19937& rng);
 
 // 按权重抽分类；noMirror 分类在 facing == Right 时被排除，剩余权重归一化。
-const AnimationCategory* PickWeightedCategory(const std::vector<AnimationCategory>& categories,
-                                              Facing facing, std::mt19937& rng);
+const AnimationCategory* PickWeightedCategory(const std::vector<AnimationCategory>& categories, Facing facing,
+                                              std::mt19937& rng);
 
 // 分类内抽动作；无可用分类时回落 idle 池，categoryId 为 "FALLBACK"。
 std::string PickCategoryAction(const std::vector<AnimationCategory>& categories,
                                const std::vector<std::string>& idlePool, Facing facing,
-                               const std::string& current, std::mt19937& rng,
-                               std::string* categoryId);
+                               const std::string& current, std::mt19937& rng, std::string* categoryId);
 
 // workStatus 档内轮换：当前动画属于某多候选档位时返回档内下一候选（避开当前），否则空串。
 std::string NextWorkStatusAnim(const std::vector<EventSlot>& workStatus, const std::string& current,
@@ -120,19 +120,41 @@ class Playlist {
 public:
     explicit Playlist(AnimationLibrary library, uint32_t seed = 0);
 
-    const AnimationLibrary& Library() const { return lib_; }
+    const AnimationLibrary& Library() const {
+        return lib_;
+    }
 
-    void SetFixedEnabled(bool fixed) { lib_.fixedEnabled = fixed; }
-    bool fixedEnabled() const { return lib_.fixedEnabled; }
-    void SetFacing(Facing facing) { facing_ = facing; }
-    Facing facing() const { return facing_; }
-    void SetWorkState(WorkState state) { workState_ = state; }
-    WorkState workState() const { return workState_; }
-    void SetSleeping(bool sleeping) { sleeping_ = sleeping; }
-    bool sleeping() const { return sleeping_; }
+    void SetFixedEnabled(bool fixed) {
+        lib_.fixedEnabled = fixed;
+    }
+    bool fixedEnabled() const {
+        return lib_.fixedEnabled;
+    }
+    void SetFacing(Facing facing) {
+        facing_ = facing;
+    }
+    Facing facing() const {
+        return facing_;
+    }
+    void SetWorkState(WorkState state) {
+        workState_ = state;
+    }
+    WorkState workState() const {
+        return workState_;
+    }
+    void SetSleeping(bool sleeping) {
+        sleeping_ = sleeping;
+    }
+    bool sleeping() const {
+        return sleeping_;
+    }
 
-    const std::string& Current() const { return current_; }
-    void SetCurrent(const std::string& name) { current_ = name; }
+    const std::string& Current() const {
+        return current_;
+    }
+    void SetCurrent(const std::string& name) {
+        current_ = name;
+    }
 
     // playIdle：掷骰抽下一段随机链动画，写入并返回 current()。
     std::string RollNext();

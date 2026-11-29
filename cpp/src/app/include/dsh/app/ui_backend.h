@@ -15,33 +15,33 @@
 namespace dsh::app {
 
 class HostSettingsBackend : public dsh::ui::SettingsBackend {
- public:
-  std::string GetConfigJson() override;
-  bool SaveConfigJson(std::string_view json, bool force, std::string* error) override;
-  std::string GetMetaJson() override;
-  std::string GetModelsJson() override;
-  bool SetAutostart(bool enabled, std::string* error) override;
-  bool TestProvider(std::string* message) override;
-  bool ResetToDefaults(std::string* error) override;
+public:
+    std::string GetConfigJson() override;
+    bool SaveConfigJson(std::string_view json, bool force, std::string* error) override;
+    std::string GetMetaJson() override;
+    std::string GetModelsJson() override;
+    bool SetAutostart(bool enabled, std::string* error) override;
+    bool TestProvider(std::string* message) override;
+    bool ResetToDefaults(std::string* error) override;
 };
 
 class HostChatBackend : public dsh::ui::ChatBackend {
- public:
-  std::string GetMemoryJson(std::string_view petId) override;
-  bool SendChat(std::string_view petId, std::string_view text, std::string* error) override;
-  void SetReplySink(std::function<void(std::string_view, std::string_view)> sink) override;
+public:
+    std::string GetMemoryJson(std::string_view petId) override;
+    bool SendChat(std::string_view petId, std::string_view text, std::string* error) override;
+    void SetReplySink(std::function<void(std::string_view, std::string_view)> sink) override;
 
-  /// 主线程每 250ms 调一次：/state 里 pets.<id>.say.reply==true 且 counter 变了 → 推给聊天窗。
-  void PollReplies();
+    /// 主线程每 250ms 调一次：/state 里 pets.<id>.say.reply==true 且 counter 变了 → 推给聊天窗。
+    void PollReplies();
 
- private:
-  std::function<void(std::string_view, std::string_view)> sink_;
-  std::map<std::string, long long> last_say_counter_;
+private:
+    std::function<void(std::string_view, std::string_view)> sink_;
+    std::map<std::string, long long> last_say_counter_;
 };
 
 class HostTrayBackend : public dsh::ui::TrayBackend {
- public:
-  std::string GetTrayStateJson() override;
+public:
+    std::string GetTrayStateJson() override;
 };
 
 }  // namespace dsh::app

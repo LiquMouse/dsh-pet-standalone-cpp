@@ -17,27 +17,27 @@
 namespace dsh::platform {
 
 struct Rect {
-  int x = 0;
-  int y = 0;
-  int w = 0;
-  int h = 0;
+    int x = 0;
+    int y = 0;
+    int w = 0;
+    int h = 0;
 
-  friend bool operator==(const Rect&, const Rect&) = default;
+    friend bool operator==(const Rect&, const Rect&) = default;
 };
 
 struct Point {
-  int x = 0;
-  int y = 0;
+    int x = 0;
+    int y = 0;
 
-  friend bool operator==(const Point&, const Point&) = default;
+    friend bool operator==(const Point&, const Point&) = default;
 };
 
 /// 一块显示器（物理像素；坐标可为负，多屏原点由系统决定）。
 struct MonitorDesc {
-  Rect bounds;
-  Rect work;
-  unsigned dpi = 96;
-  bool primary = false;
+    Rect bounds;
+    Rect work;
+    unsigned dpi = 96;
+    bool primary = false;
 };
 
 /// 96 DPI = 1.0。
@@ -69,9 +69,9 @@ Rect ClampIntoWorkArea(const Rect& r, const Rect& work);
 
 /// DPI 变化事件：窗口跨屏时用。
 struct DpiTransition {
-  bool changed = false;
-  unsigned from = 96;
-  unsigned to = 96;
+    bool changed = false;
+    unsigned from = 96;
+    unsigned to = 96;
 };
 
 DpiTransition DetectDpiChange(unsigned from, unsigned to);

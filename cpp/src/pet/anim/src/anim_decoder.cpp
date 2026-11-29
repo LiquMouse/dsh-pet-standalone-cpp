@@ -1,7 +1,4 @@
 #include "dsh/pet/anim/anim_decoder.hpp"
-
-#include <webp/demux.h>
-
 #include <windows.h>
 
 #include <algorithm>
@@ -10,6 +7,8 @@
 #include <fstream>
 #include <iterator>
 #include <limits>
+
+#include <webp/demux.h>
 
 namespace dsh::pet::anim {
 namespace {
@@ -40,8 +39,7 @@ uint32_t ReadU24(const uint8_t* p) {
 }
 
 uint16_t ReadU16(const uint8_t* p) {
-    return static_cast<uint16_t>(static_cast<uint16_t>(p[0]) |
-                                 (static_cast<uint16_t>(p[1]) << 8));
+    return static_cast<uint16_t>(static_cast<uint16_t>(p[0]) | (static_cast<uint16_t>(p[1]) << 8));
 }
 
 std::string Utf8Path(const std::filesystem::path& path) {
@@ -62,35 +60,45 @@ int64_t NowQpcMs() {
 
 }  // namespace
 
-int64_t AnimDecoder::SteadyNowMs() { return NowQpcMs(); }
+int64_t AnimDecoder::SteadyNowMs() {
+    return NowQpcMs();
+}
 
-int AnimDecoder::OpenDecoderCount() { return g_openDecoders.load(std::memory_order_relaxed); }
+int AnimDecoder::OpenDecoderCount() {
+    return g_openDecoders.load(std::memory_order_relaxed);
+}
 
-AnimDecoder::~AnimDecoder() { Close(); }
+AnimDecoder::~AnimDecoder() {
+    Close();
+}
 
 bool AnimDecoder::Open(const std::filesystem::path& path, std::string* error) {
     Close();
 
     std::ifstream in(path, std::ios::binary | std::ios::ate);
     if (!in) {
-        if (error) *error = "cannot open " + Utf8Path(path);
+        if (error)
+            *error = "cannot open " + Utf8Path(path);
         return false;
     }
     const std::streamoff size = in.tellg();
     if (size <= 0) {
-        if (error) *error = "empty file " + Utf8Path(path);
+        if (error)
+            *error = "empty file " + Utf8Path(path);
         return false;
     }
     if (size > 64ll * 1024 * 1024) {
         // 单段素材最大 8.5MiB；上限只用于挡住明显不是素材的文件。
-        if (error) *error = "file too large to be an animation clip";
+        if (error)
+            *error = "file too large to be an animation clip";
         return false;
     }
     in.seekg(0, std::ios::beg);
     fileBytes_.resize(static_cast<size_t>(size));
     if (!in.read(reinterpret_cast<char*>(fileBytes_.data()), size)) {
         fileBytes_.clear();
-        if (error) *error = "read failed " + Utf8Path(path);
+        if (error)
+            *error = "read failed " + Utf8Path(path);
         return false;
     }
 
@@ -104,7 +112,8 @@ bool AnimDecoder::Open(const std::filesystem::path& path, std::string* error) {
 
     WebPAnimDecoderOptions opts{};
     if (!WebPAnimDecoderOptionsInit(&opts)) {
-        if (error) *error = "libwebp: WebPAnimDecoderOptionsInit failed";
+        if (error)
+            *error = "libwebp: WebPAnimDecoderOptionsInit failed";
         ResetAll();
         return false;
     }
@@ -120,7 +129,8 @@ bool AnimDecoder::Open(const std::filesystem::path& path, std::string* error) {
     const WebPData data{fileBytes_.data(), fileBytes_.size()};
     WebPAnimDecoder* decoder = WebPAnimDecoderNew(&data, &opts);
     if (decoder == nullptr) {
-        if (error) *error = "libwebp: WebPAnimDecoderNew failed (not an animated WebP?)";
+        if (error)
+            *error = "libwebp: WebPAnimDecoderNew failed (not an animated WebP?)";
         ResetAll();
         return false;
     }
@@ -128,7 +138,8 @@ bool AnimDecoder::Open(const std::filesystem::path& path, std::string* error) {
     WebPAnimInfo animInfo{};
     if (!WebPAnimDecoderGetInfo(decoder, &animInfo) || animInfo.frame_count == 0) {
         WebPAnimDecoderDelete(decoder);
-        if (error) *error = "libwebp: animation has no frames";
+        if (error)
+            *error = "libwebp: animation has no frames";
         ResetAll();
         return false;
     }
@@ -158,11 +169,13 @@ bool AnimDecoder::ScanContainer(std::string* error) {
     const uint8_t* p = fileBytes_.data();
     const size_t size = fileBytes_.size();
     if (size < 12) {
-        if (error) *error = "too small to be a RIFF/WEBP file";
+        if (error)
+            *error = "too small to be a RIFF/WEBP file";
         return false;
     }
     if (ReadU32(p) != kRiff || ReadU32(p + 8) != kWebp) {
-        if (error) *error = "not a RIFF/WEBP file";
+        if (error)
+            *error = "not a RIFF/WEBP file";
         return false;
     }
 
@@ -179,7 +192,8 @@ bool AnimDecoder::ScanContainer(std::string* error) {
         const uint32_t chunkSize = ReadU32(p + offset + 4);
         const size_t body = offset + 8;
         if (chunkSize > size || body + chunkSize > size) {
-            if (error) *error = "truncated RIFF chunk";
+            if (error)
+                *error = "truncated RIFF chunk";
             return false;
         }
         if (tag == kVp8x && chunkSize >= 10) {
@@ -199,7 +213,8 @@ bool AnimDecoder::ScanContainer(std::string* error) {
     }
 
     if (frameCount == 0) {
-        if (error) *error = "no ANMF frames (not an animated WebP)";
+        if (error)
+            *error = "no ANMF frames (not an animated WebP)";
         return false;
     }
     info_.width = canvasWidth;
@@ -248,29 +263,35 @@ void AnimDecoder::ResetDecodeState() {
 }
 
 int AnimDecoder::FrameIndexAt(int64_t tMs) const {
-    if (frameStartsMs_.empty()) return -1;
+    if (frameStartsMs_.empty())
+        return -1;
     // frameStartsMs_ 单调递增：找到最后一个 start <= t 的帧。
     const auto it = std::upper_bound(frameStartsMs_.begin(), frameStartsMs_.end(), tMs);
-    if (it == frameStartsMs_.begin()) return 0;
+    if (it == frameStartsMs_.begin())
+        return 0;
     return static_cast<int>(std::distance(frameStartsMs_.begin(), it) - 1);
 }
 
 int64_t AnimDecoder::ElapsedMs(int64_t nowMs) const {
-    if (!IsOpen()) return 0;
+    if (!IsOpen())
+        return 0;
     const int64_t elapsed = nowMs - startMs_;
     return elapsed > 0 ? elapsed : 0;
 }
 
 bool AnimDecoder::PlayedOnce(int64_t nowMs) const {
-    if (!IsOpen() || info_.durationMs <= 0) return false;
+    if (!IsOpen() || info_.durationMs <= 0)
+        return false;
     return ElapsedMs(nowMs) >= info_.durationMs;
 }
 
 int64_t AnimDecoder::MsUntilNextFrame(int64_t nowMs) const {
-    if (decoder_ == nullptr || info_.durationMs <= 0 || frameStartsMs_.empty()) return -1;
+    if (decoder_ == nullptr || info_.durationMs <= 0 || frameStartsMs_.empty())
+        return -1;
     const int64_t t = ElapsedMs(nowMs) % info_.durationMs;
     const int index = FrameIndexAt(t);
-    if (index < 0) return -1;
+    if (index < 0)
+        return -1;
     const int64_t next_start = index + 1 < static_cast<int>(frameStartsMs_.size())
                                    ? frameStartsMs_[static_cast<std::size_t>(index) + 1]
                                    : info_.durationMs;
@@ -279,14 +300,16 @@ int64_t AnimDecoder::MsUntilNextFrame(int64_t nowMs) const {
 }
 
 bool AnimDecoder::NextFrame(int64_t nowMs, AnimFrame* out) {
-    if (decoder_ == nullptr || out == nullptr) return false;
+    if (decoder_ == nullptr || out == nullptr)
+        return false;
 
     int64_t t = 0;
     if (info_.durationMs > 0) {
         t = ElapsedMs(nowMs) % info_.durationMs;
     }
     const int target = FrameIndexAt(t);
-    if (target < 0) return false;
+    if (target < 0)
+        return false;
 
     auto* decoder = static_cast<WebPAnimDecoder*>(decoder_);
 
@@ -315,7 +338,8 @@ bool AnimDecoder::NextFrame(int64_t nowMs, AnimFrame* out) {
         ++attempts;
     }
 
-    if (framePtr_ == nullptr || currentIndex_ < 0) return false;
+    if (framePtr_ == nullptr || currentIndex_ < 0)
+        return false;
 
     // libwebp 的 GetNext 时间戳是“该帧显示结束时刻”（首帧返回 40ms 而不是 0ms，实测），
     // 调度与 PTs 一律用容器里 ANMF 的起点；解码器时间戳只作内部一致性参考。
@@ -334,11 +358,14 @@ bool AnimDecoder::NextFrame(int64_t nowMs, AnimFrame* out) {
 }
 
 void AnimDecoder::Rewind(int64_t nowMs) {
-    if (decoder_ == nullptr) return;
+    if (decoder_ == nullptr)
+        return;
     ResetDecodeState();
     startMs_ = nowMs;
 }
 
-void AnimDecoder::Rewind() { Rewind(NowQpcMs()); }
+void AnimDecoder::Rewind() {
+    Rewind(NowQpcMs());
+}
 
 }  // namespace dsh::pet::anim

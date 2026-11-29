@@ -19,38 +19,39 @@
 namespace dsh::host {
 
 struct HttpHostOptions {
-  std::string version = "0.0.0";
-  int preferredPort = 7340;
-  int portScanLimit = 25;
-  std::string routePrefix = "/dsh-pet-ng-7340";
-  std::function<RouteResult(const std::string& rawUrl, const std::string& method, const std::string& body)> handleRoute;
-  std::function<Json()> healthPayload;
-  std::function<void()> onShutdown;
-  LogFn log = DefaultLogFn();
+    std::string version = "0.0.0";
+    int preferredPort = 7340;
+    int portScanLimit = 25;
+    std::string routePrefix = "/dsh-pet-ng-7340";
+    std::function<RouteResult(const std::string& rawUrl, const std::string& method, const std::string& body)>
+        handleRoute;
+    std::function<Json()> healthPayload;
+    std::function<void()> onShutdown;
+    LogFn log = DefaultLogFn();
 };
 
 class HttpHost {
- public:
-  explicit HttpHost(HttpHostOptions options);
-  ~HttpHost();
+public:
+    explicit HttpHost(HttpHostOptions options);
+    ~HttpHost();
 
-  HttpHost(const HttpHost&) = delete;
-  HttpHost& operator=(const HttpHost&) = delete;
+    HttpHost(const HttpHost&) = delete;
+    HttpHost& operator=(const HttpHost&) = delete;
 
-  // 绑定 127.0.0.1 并从 preferredPort 起顺延；成功 → true（端口见 port()）
-  bool Start();
-  void Stop();
+    // 绑定 127.0.0.1 并从 preferredPort 起顺延；成功 → true（端口见 port()）
+    bool Start();
+    void Stop();
 
-  int port() const;
-  const std::string& error() const;
+    int port() const;
+    const std::string& error() const;
 
-  // 跨站判定：返回拒绝原因，空串 = 放行（导出供单测直接喂假请求）
-  static std::string CrossSiteReason(const std::string& host, const std::optional<std::string>& origin,
-                                     const std::string& method);
+    // 跨站判定：返回拒绝原因，空串 = 放行（导出供单测直接喂假请求）
+    static std::string CrossSiteReason(const std::string& host, const std::optional<std::string>& origin,
+                                       const std::string& method);
 
- private:
-  struct Impl;
-  std::unique_ptr<Impl> impl_;
+private:
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
 };
 
 }  // namespace dsh::host

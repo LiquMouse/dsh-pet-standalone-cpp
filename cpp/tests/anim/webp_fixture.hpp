@@ -2,21 +2,20 @@
 // 不往仓库里放二进制夹具，也不需要 ffmpeg。
 #pragma once
 
-#include <webp/encode.h>
-#include <webp/mux.h>
-
 #include <chrono>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <string>
 
+#include <webp/encode.h>
+#include <webp/mux.h>
+
 namespace dsh::test {
 
 // 进程内唯一后缀（多个 ctest 并行时不互相覆盖），不引入 windows.h。
 inline unsigned long long UniqueSuffix() {
-    return static_cast<unsigned long long>(
-        std::chrono::steady_clock::now().time_since_epoch().count());
+    return static_cast<unsigned long long>(std::chrono::steady_clock::now().time_since_epoch().count());
 }
 
 struct FixtureSpec {
@@ -30,12 +29,14 @@ struct FixtureSpec {
 // 生成动画 WebP 并返回临时文件路径。每帧颜色不同，保证编码器不会合并帧。
 inline std::filesystem::path MakeAnimatedWebpFixture(const FixtureSpec& spec = {}) {
     WebPAnimEncoderOptions encoderOptions;
-    if (!WebPAnimEncoderOptionsInit(&encoderOptions)) return {};
+    if (!WebPAnimEncoderOptionsInit(&encoderOptions))
+        return {};
     encoderOptions.anim_params.loop_count = spec.loopCount;
     encoderOptions.minimize_size = 0;
 
     WebPAnimEncoder* encoder = WebPAnimEncoderNew(spec.width, spec.height, &encoderOptions);
-    if (encoder == nullptr) return {};
+    if (encoder == nullptr)
+        return {};
 
     WebPConfig config;
     if (!WebPConfigInit(&config)) {
@@ -67,10 +68,9 @@ inline std::filesystem::path MakeAnimatedWebpFixture(const FixtureSpec& spec = {
                 const uint8_t red = static_cast<uint8_t>(40 + frame * 60);
                 const uint8_t green = static_cast<uint8_t>(y * 20);
                 const uint8_t blue = static_cast<uint8_t>(x * 20);
-                picture.argb[y * spec.width + x] = (static_cast<uint32_t>(alpha) << 24) |
-                                                   (static_cast<uint32_t>(red) << 16) |
-                                                   (static_cast<uint32_t>(green) << 8) |
-                                                   static_cast<uint32_t>(blue);
+                picture.argb[y * spec.width + x] =
+                    (static_cast<uint32_t>(alpha) << 24) | (static_cast<uint32_t>(red) << 16) |
+                    (static_cast<uint32_t>(green) << 8) | static_cast<uint32_t>(blue);
             }
         }
         if (!WebPAnimEncoderAdd(encoder, &picture, frame * spec.frameMs, &config)) {
@@ -91,9 +91,8 @@ inline std::filesystem::path MakeAnimatedWebpFixture(const FixtureSpec& spec = {
 
     const std::filesystem::path path =
         std::filesystem::temp_directory_path() /
-        ("dsh_anim_fixture_" + std::to_string(UniqueSuffix()) + "_" +
-         std::to_string(spec.frames) + "f_" + std::to_string(spec.width) + "x" +
-         std::to_string(spec.height) + ".webp");
+        ("dsh_anim_fixture_" + std::to_string(UniqueSuffix()) + "_" + std::to_string(spec.frames) + "f_" +
+         std::to_string(spec.width) + "x" + std::to_string(spec.height) + ".webp");
     {
         std::ofstream out(path, std::ios::binary | std::ios::trunc);
         out.write(reinterpret_cast<const char*>(data.bytes), static_cast<std::streamsize>(data.size));

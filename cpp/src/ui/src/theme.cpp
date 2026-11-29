@@ -31,8 +31,8 @@ int ScaleForDpi(int value, int dpi) {
 UiMetrics ComputeMetrics(int dpi, int bodyFontPx) {
     UiMetrics metrics;
     metrics.bodyFontPx = ClampInt(bodyFontPx, 11, 48);
-    metrics.titleFontPx = ClampInt(static_cast<int>(std::lround(metrics.bodyFontPx * 1.3)),
-                                   metrics.bodyFontPx + 2, 64);
+    metrics.titleFontPx =
+        ClampInt(static_cast<int>(std::lround(metrics.bodyFontPx * 1.3)), metrics.bodyFontPx + 2, 64);
     metrics.smallFontPx = std::max(10, static_cast<int>(std::lround(metrics.bodyFontPx * 0.85)));
     metrics.pad = std::max(6, ScaleForDpi(12, dpi));
     metrics.gap = std::max(4, ScaleForDpi(8, dpi));

@@ -5,9 +5,9 @@
 #pragma once
 
 #include <windows.h>
-#include <shellapi.h>
 
 #include <functional>
+#include <shellapi.h>
 #include <string>
 #include <vector>
 
@@ -25,7 +25,7 @@ struct TrayCallbacks {
 };
 
 class TrayIcon {
- public:
+public:
     static constexpr UINT kCallbackMessage = WM_APP + 0x510;
 
     TrayIcon(TrayBackend* backend, TrayCallbacks callbacks);
@@ -40,9 +40,11 @@ class TrayIcon {
     void ShowMenu();
     void Refresh();
     bool HandleMessage(UINT message, WPARAM wparam, LPARAM lparam, LRESULT* result);
-    const TrayState& state() const { return state_; }
+    const TrayState& state() const {
+        return state_;
+    }
 
- private:
+private:
     HMENU BuildMenu() const;
     void DispatchCommand(UINT command);
 

@@ -17,7 +17,7 @@
 namespace dsh::ui {
 
 class ChatWindow {
- public:
+public:
     static constexpr UINT kReplyMessage = WM_APP + 0x120;
 
     ChatWindow(ChatBackend* backend, std::string petId, std::string petName);
@@ -32,10 +32,14 @@ class ChatWindow {
     void Close();
     void LoadHistory();
     void AppendAssistant(std::string_view text);
-    HWND hwnd() const { return hwnd_; }
-    const std::string& pet_id() const { return petId_; }
+    HWND hwnd() const {
+        return hwnd_;
+    }
+    const std::string& pet_id() const {
+        return petId_;
+    }
 
- private:
+private:
     enum Command : int {
         kIdHistory = 300,
         kIdInput,

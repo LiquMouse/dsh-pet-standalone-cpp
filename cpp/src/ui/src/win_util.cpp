@@ -1,11 +1,10 @@
 #include "win_util.h"
 
+#include <algorithm>
+#include <cmath>
 #include <commctrl.h>
 #include <dwmapi.h>
 #include <uxtheme.h>
-
-#include <algorithm>
-#include <cmath>
 
 namespace dsh::ui::detail {
 namespace {
@@ -44,9 +43,9 @@ bool IsHighContrastActive() {
 bool IsDarkModePreferred() {
     DWORD value = 1;
     DWORD size = sizeof(value);
-    const LSTATUS status = ::RegGetValueW(HKEY_CURRENT_USER,
-                                          L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
-                                          L"AppsUseLightTheme", RRF_RT_REG_DWORD, nullptr, &value, &size);
+    const LSTATUS status = ::RegGetValueW(
+        HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
+        L"AppsUseLightTheme", RRF_RT_REG_DWORD, nullptr, &value, &size);
     return status == ERROR_SUCCESS && value == 0;
 }
 
@@ -65,8 +64,7 @@ SystemColors ReadSystemColors() {
 int QueryDpi(HWND window) {
     if (window != nullptr) {
         using GetDpiForWindowFn = UINT(WINAPI*)(HWND);
-        static const auto getDpiForWindow =
-            LoadProc<GetDpiForWindowFn>(L"user32.dll", "GetDpiForWindow");
+        static const auto getDpiForWindow = LoadProc<GetDpiForWindowFn>(L"user32.dll", "GetDpiForWindow");
         if (getDpiForWindow != nullptr) {
             const UINT dpi = getDpiForWindow(window);
             if (dpi >= 72 && dpi <= 480) {

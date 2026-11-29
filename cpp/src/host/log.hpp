@@ -13,16 +13,24 @@ using LogFn = std::function<void(LogLevel, const std::string&)>;
 
 // 默认日志器：写 stderr（宿主未注入时至少不吞消息）
 inline LogFn DefaultLogFn() {
-  return [](LogLevel level, const std::string& message) {
-    const char* tag = "info";
-    switch (level) {
-      case LogLevel::kDebug: tag = "debug"; break;
-      case LogLevel::kInfo: tag = "info"; break;
-      case LogLevel::kWarn: tag = "warn"; break;
-      case LogLevel::kError: tag = "error"; break;
-    }
-    std::fprintf(stderr, "[dsh-petNG][%s] %s\n", tag, message.c_str());
-  };
+    return [](LogLevel level, const std::string& message) {
+        const char* tag = "info";
+        switch (level) {
+            case LogLevel::kDebug:
+                tag = "debug";
+                break;
+            case LogLevel::kInfo:
+                tag = "info";
+                break;
+            case LogLevel::kWarn:
+                tag = "warn";
+                break;
+            case LogLevel::kError:
+                tag = "error";
+                break;
+        }
+        std::fprintf(stderr, "[dsh-petNG][%s] %s\n", tag, message.c_str());
+    };
 }
 
 }  // namespace dsh::host

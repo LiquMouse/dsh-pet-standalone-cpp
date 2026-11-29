@@ -1,7 +1,6 @@
 // 主题与度量：DPI / 系统文本大小 / 高对比度 / 深色模式。
-#include <dsh/ui/theme.h>
-
 #include <catch2/catch_test_macros.hpp>
+#include <dsh/ui/theme.h>
 
 using dsh::ui::ClampInt;
 using dsh::ui::ComputeMetrics;

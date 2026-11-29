@@ -1,15 +1,14 @@
 #include "dsh/ui/chat_window.h"
 
+#include <algorithm>
 #include <imm.h>
+#include <memory>
 #include <richedit.h>
 #include <shellapi.h>
-#include <uxtheme.h>
-#include <windowsx.h>
-
-#include <algorithm>
-#include <memory>
 #include <string>
 #include <utility>
+#include <uxtheme.h>
+#include <windowsx.h>
 
 #include "win_util.h"
 
@@ -104,24 +103,22 @@ bool ChatWindow::Create(HINSTANCE instance) {
 }
 
 void ChatWindow::CreateControls() {
-    history_ = ::CreateWindowExW(WS_EX_CLIENTEDGE, richEditLoaded_ ? MSFTEDIT_CLASS : L"EDIT", L"",
-                                 WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_VSCROLL | ES_MULTILINE | ES_READONLY |
-                                     ES_AUTOVSCROLL,
-                                 0, 0, 10, 10, hwnd_, reinterpret_cast<HMENU>(static_cast<INT_PTR>(kIdHistory)),
-                                 instance_, nullptr);
+    history_ = ::CreateWindowExW(
+        WS_EX_CLIENTEDGE, richEditLoaded_ ? MSFTEDIT_CLASS : L"EDIT", L"",
+        WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_VSCROLL | ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL, 0, 0,
+        10, 10, hwnd_, reinterpret_cast<HMENU>(static_cast<INT_PTR>(kIdHistory)), instance_, nullptr);
     if (history_ != nullptr && richEditLoaded_) {
         ::SendMessageW(history_, EM_SETREADONLY, TRUE, 0);
     }
 
-    input_ = ::CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"",
-                               WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_VSCROLL | ES_MULTILINE | ES_AUTOVSCROLL |
-                                   ES_WANTRETURN,
-                               0, 0, 10, 10, hwnd_, reinterpret_cast<HMENU>(static_cast<INT_PTR>(kIdInput)),
-                               instance_, nullptr);
+    input_ = ::CreateWindowExW(
+        WS_EX_CLIENTEDGE, L"EDIT", L"",
+        WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_VSCROLL | ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN, 0, 0,
+        10, 10, hwnd_, reinterpret_cast<HMENU>(static_cast<INT_PTR>(kIdInput)), instance_, nullptr);
     if (input_ != nullptr) {
         ::SetWindowLongPtrW(input_, GWLP_USERDATA, 0);
-        inputProc_ = reinterpret_cast<WNDPROC>(::SetWindowLongPtrW(
-            input_, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(&ChatWindow::InputProc)));
+        inputProc_ = reinterpret_cast<WNDPROC>(
+            ::SetWindowLongPtrW(input_, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(&ChatWindow::InputProc)));
     }
 
     send_ = ::CreateWindowExW(0, L"BUTTON", L"发送", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON, 0, 0,
@@ -168,7 +165,8 @@ void ChatWindow::ApplyTheme() {
         detail::ApplyControlTheme(history_, dark, highContrast);
         detail::ApplyControlTheme(send_, dark, highContrast);
         if (history_ != nullptr) {
-            ::SendMessageW(history_, EM_SETBKGNDCOLOR, 0, static_cast<LPARAM>(ColorOf(theme_.editBackground)));
+            ::SendMessageW(history_, EM_SETBKGNDCOLOR, 0,
+                           static_cast<LPARAM>(ColorOf(theme_.editBackground)));
         }
         ::RedrawWindow(hwnd_, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN);
     }
@@ -400,8 +398,8 @@ LRESULT CALLBACK ChatWindow::WindowProc(HWND hwnd, UINT message, WPARAM wparam, 
 LRESULT CALLBACK ChatWindow::InputProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam) {
     HWND parent = ::GetParent(hwnd);
     ChatWindow* self = parent != nullptr
-                            ? reinterpret_cast<ChatWindow*>(::GetWindowLongPtrW(parent, GWLP_USERDATA))
-                            : nullptr;
+                           ? reinterpret_cast<ChatWindow*>(::GetWindowLongPtrW(parent, GWLP_USERDATA))
+                           : nullptr;
     if (self != nullptr) {
         if (message == WM_KEYDOWN) {
             if (wparam == VK_RETURN && (::GetKeyState(VK_CONTROL) & 0x8000) != 0) {
@@ -481,8 +479,9 @@ LRESULT ChatWindow::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam) {
             dpi_ = static_cast<int>(HIWORD(wparam));
             const RECT* suggested = reinterpret_cast<const RECT*>(lparam);
             if (suggested != nullptr) {
-                ::SetWindowPos(hwnd_, nullptr, suggested->left, suggested->top, suggested->right - suggested->left,
-                               suggested->bottom - suggested->top, SWP_NOZORDER | SWP_NOACTIVATE);
+                ::SetWindowPos(hwnd_, nullptr, suggested->left, suggested->top,
+                               suggested->right - suggested->left, suggested->bottom - suggested->top,
+                               SWP_NOZORDER | SWP_NOACTIVATE);
             }
             ApplyTheme();
             return 0;

@@ -20,30 +20,30 @@ enum class Section { kBalance, kWorkStatus, kNotify };
 enum class PetLeaf { kSay, kAnim };
 
 class StateStore {
- public:
-  StateStore();
+public:
+    StateStore();
 
-  // 当前 S（GET /state 的响应体，不含 configVersion —— 那由路由层附加）
-  Json Read() const;
+    // 当前 S（GET /state 的响应体，不含 configVersion —— 那由路由层附加）
+    Json Read() const;
 
-  // 写一个全局叶子
-  void WriteSection(Section section, Json data);
+    // 写一个全局叶子
+    void WriteSection(Section section, Json data);
 
-  // 写一只宠物的叶子（条目不存在则自动建立，两个槽位一起建好，形状恒定）
-  void WritePet(const std::string& petId, PetLeaf leaf, Json data);
+    // 写一只宠物的叶子（条目不存在则自动建立，两个槽位一起建好，形状恒定）
+    void WritePet(const std::string& petId, PetLeaf leaf, Json data);
 
-  // 下一个 counter（测试可注入时钟）
-  void SetClockForTest(std::function<std::int64_t()> clock);
+    // 下一个 counter（测试可注入时钟）
+    void SetClockForTest(std::function<std::int64_t()> clock);
 
- private:
-  std::int64_t Next();
+private:
+    std::int64_t Next();
 
-  mutable std::mutex mutex_;
-  std::int64_t last_ = 0;
-  std::function<std::int64_t()> clock_;
-  Json sections_;
-  Json pets_;
-  std::vector<std::string> petOrder_;
+    mutable std::mutex mutex_;
+    std::int64_t last_ = 0;
+    std::function<std::int64_t()> clock_;
+    Json sections_;
+    Json pets_;
+    std::vector<std::string> petOrder_;
 };
 
 }  // namespace dsh::host

@@ -21,7 +21,7 @@ std::string NullDemoMemoryJson();
 SettingsDocument NullDemoSettingsDocument();
 
 class NullSettingsBackend final : public SettingsBackend {
- public:
+public:
     NullSettingsBackend();
 
     std::string GetConfigJson() override;
@@ -37,7 +37,7 @@ class NullSettingsBackend final : public SettingsBackend {
     // 单测用：最近一次保存请求体（校验 ui 发出的字段集）。
     std::string LastSaveRequestJson() const;
 
- private:
+private:
     mutable std::mutex mutex_;
     SettingsDocument document_;
     std::string lastSaveRequest_;
@@ -48,21 +48,21 @@ class NullSettingsBackend final : public SettingsBackend {
 };
 
 class NullChatBackend final : public ChatBackend {
- public:
+public:
     NullChatBackend();
 
     std::string GetMemoryJson(std::string_view petId) override;
     bool SendChat(std::string_view petId, std::string_view text, std::string* error) override;
     void SetReplySink(std::function<void(std::string_view, std::string_view)> sink) override;
 
- private:
+private:
     std::mutex mutex_;
     std::function<void(std::string_view, std::string_view)> sink_;
     int sentCount_ = 0;
 };
 
 class NullTrayBackend final : public TrayBackend {
- public:
+public:
     std::string GetTrayStateJson() override;
 };
 

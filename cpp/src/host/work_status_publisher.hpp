@@ -21,58 +21,60 @@
 namespace dsh::host {
 
 class WorkStatusPublisher {
- public:
-  // writeSection：把快照写进状态仓（state.WriteSection(Section::kWorkStatus, data)）
-  explicit WorkStatusPublisher(std::function<void(const Json&)> writeSection);
-  ~WorkStatusPublisher();
+public:
+    // writeSection：把快照写进状态仓（state.WriteSection(Section::kWorkStatus, data)）
+    explicit WorkStatusPublisher(std::function<void(const Json&)> writeSection);
+    ~WorkStatusPublisher();
 
-  WorkStatusPublisher(const WorkStatusPublisher&) = delete;
-  WorkStatusPublisher& operator=(const WorkStatusPublisher&) = delete;
+    WorkStatusPublisher(const WorkStatusPublisher&) = delete;
+    WorkStatusPublisher& operator=(const WorkStatusPublisher&) = delete;
 
-  WorkStatusStore& store() { return store_; }
+    WorkStatusStore& store() {
+        return store_;
+    }
 
-  // 把当前快照写进状态仓（内容没变则跳过）
-  void Publish();
+    // 把当前快照写进状态仓（内容没变则跳过）
+    void Publish();
 
-  // 外部状态灯：写入 / 清除
-  void ApplyExternal(const ExternalWorkStatusInput& input);
+    // 外部状态灯：写入 / 清除
+    void ApplyExternal(const ExternalWorkStatusInput& input);
 
-  // 清掉 TTL 定时器与终态清理扫描（退出时调用）
-  void Dispose();
+    // 清掉 TTL 定时器与终态清理扫描（退出时调用）
+    void Dispose();
 
-  // 测试钩子：终态展示窗口（默认 60s，旧版 TERMINAL_KEEP_MS）
-  void SetTerminalKeepMsForTest(std::int64_t keepMs);
+    // 测试钩子：终态展示窗口（默认 60s，旧版 TERMINAL_KEEP_MS）
+    void SetTerminalKeepMsForTest(std::int64_t keepMs);
 
- private:
-  struct TimerTask {
-    std::int64_t due = 0;
-    std::uint64_t generation = 0;
-    std::string sessionId;
-  };
+private:
+    struct TimerTask {
+        std::int64_t due = 0;
+        std::uint64_t generation = 0;
+        std::string sessionId;
+    };
 
-  // 定时线程按需启动（TTL 或终态清理任一需要时）；调用方需持有 mutex_ / 公开包装见下
-  void StartTimerThreadLocked();
-  void EnsureTimerThread();
-  void ScheduleClear(const std::string& sessionId, int ttlSec);
-  void CancelTimer(const std::string& sessionId);
-  void ClearSession(const std::string& sessionId);
-  void TimerLoop();
+    // 定时线程按需启动（TTL 或终态清理任一需要时）；调用方需持有 mutex_ / 公开包装见下
+    void StartTimerThreadLocked();
+    void EnsureTimerThread();
+    void ScheduleClear(const std::string& sessionId, int ttlSec);
+    void CancelTimer(const std::string& sessionId);
+    void ClearSession(const std::string& sessionId);
+    void TimerLoop();
 
-  std::function<void(const Json&)> writeSection_;
-  WorkStatusStore store_;
-  std::string publishedKey_;
-  bool hasPublished_ = false;
+    std::function<void(const Json&)> writeSection_;
+    WorkStatusStore store_;
+    std::string publishedKey_;
+    bool hasPublished_ = false;
 
-  std::mutex mutex_;
-  std::condition_variable cv_;
-  bool stopping_ = false;
-  bool started_ = false;
-  std::uint64_t nextGeneration_ = 1;
-  std::map<std::string, std::uint64_t> generationBySession_;
-  std::map<std::uint64_t, TimerTask> tasks_;
-  std::thread timerThread_;
-  // 终态展示窗口：success/error 条目保留约 60s 后自动清掉（旧版 TERMINAL_KEEP_MS）
-  std::int64_t terminalKeepMs_ = 60 * 1000;
+    std::mutex mutex_;
+    std::condition_variable cv_;
+    bool stopping_ = false;
+    bool started_ = false;
+    std::uint64_t nextGeneration_ = 1;
+    std::map<std::string, std::uint64_t> generationBySession_;
+    std::map<std::uint64_t, TimerTask> tasks_;
+    std::thread timerThread_;
+    // 终态展示窗口：success/error 条目保留约 60s 后自动清掉（旧版 TERMINAL_KEEP_MS）
+    std::int64_t terminalKeepMs_ = 60 * 1000;
 };
 
 }  // namespace dsh::host

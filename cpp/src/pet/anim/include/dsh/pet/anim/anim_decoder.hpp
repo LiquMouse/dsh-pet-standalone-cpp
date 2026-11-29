@@ -21,8 +21,8 @@ struct AnimFrame {
     const uint8_t* bgra = nullptr;  // BGRA8（非预乘，libwebp MODE_BGRA）
     int width = 0;
     int height = 0;
-    int stride = 0;                 // 字节/行 = width * 4
-    int64_t ptsMs = 0;              // 该帧在片内的起始时间戳
+    int stride = 0;     // 字节/行 = width * 4
+    int64_t ptsMs = 0;  // 该帧在片内的起始时间戳
     bool hasAlpha = false;
 };
 
@@ -31,8 +31,8 @@ struct ClipInfo {
     int width = 0;
     int height = 0;
     int frameCount = 0;
-    int64_t durationMs = 0;   // 容器 ANMF 时长之和
-    int loopCount = 0;        // 0 = 无限循环（WebP 规范：ANIM 里的 loop count）
+    int64_t durationMs = 0;  // 容器 ANMF 时长之和
+    int loopCount = 0;       // 0 = 无限循环（WebP 规范：ANIM 里的 loop count）
     bool hasAlpha = false;
     int64_t fileBytes = 0;
 };
@@ -49,8 +49,12 @@ public:
     // 打开失败时返回 false，并把原因写进 error（可为 nullptr）。
     bool Open(const std::filesystem::path& path, std::string* error = nullptr);
     void Close();
-    bool IsOpen() const { return decoder_ != nullptr; }
-    const ClipInfo& Info() const { return info_; }
+    bool IsOpen() const {
+        return decoder_ != nullptr;
+    }
+    const ClipInfo& Info() const {
+        return info_;
+    }
 
     // 取 nowMs（任意单调时钟）对应的一帧。循环播放，nowMs 跨过片长时自动回绕。
     // 返回 false 表示未打开或数据不可解码；成功后 out 填写，像素指针在下一次调用前有效。
@@ -69,7 +73,9 @@ public:
     // 一次性播放用：是否已经播完一遍（未打开或片长为 0 时返回 false）。
     bool PlayedOnce(int64_t nowMs) const;
 
-    int CurrentFrameIndex() const { return currentIndex_; }
+    int CurrentFrameIndex() const {
+        return currentIndex_;
+    }
 
     // 当前进程里打开着的解码器数量（单测用来断言“播完即释放”）。
     static int OpenDecoderCount();

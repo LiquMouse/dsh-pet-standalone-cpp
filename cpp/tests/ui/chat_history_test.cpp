@@ -1,10 +1,9 @@
 // 聊天记忆解析与历史截断（尾部窗口 + 码点安全截断）。
-#include <dsh/ui/model.h>
-
-#include <catch2/catch_test_macros.hpp>
-
 #include <string>
 #include <vector>
+
+#include <catch2/catch_test_macros.hpp>
+#include <dsh/ui/model.h>
 
 using dsh::ui::ChatMemory;
 using dsh::ui::ChatMessage;

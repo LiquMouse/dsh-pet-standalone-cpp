@@ -4,24 +4,25 @@
 //   dsh_anim_bench.exe --bench-anim --clip assets/webp/<name>.webp --seconds 30 --pets 1 --json
 //
 // 输出：一行 JSON（键见 anim_bench.hpp 的 ToJsonLine）。
+#include <windows.h>
+
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <string>
-
-#include <windows.h>
 
 #include "dsh/pet/anim/anim_bench.hpp"
 
 namespace {
 
 std::string ToUtf8(const std::wstring& wide) {
-    if (wide.empty()) return {};
-    const int len = WideCharToMultiByte(CP_UTF8, 0, wide.data(), static_cast<int>(wide.size()),
-                                        nullptr, 0, nullptr, nullptr);
+    if (wide.empty())
+        return {};
+    const int len = WideCharToMultiByte(CP_UTF8, 0, wide.data(), static_cast<int>(wide.size()), nullptr, 0,
+                                        nullptr, nullptr);
     std::string out(static_cast<size_t>(len), '\0');
-    WideCharToMultiByte(CP_UTF8, 0, wide.data(), static_cast<int>(wide.size()), out.data(), len,
-                        nullptr, nullptr);
+    WideCharToMultiByte(CP_UTF8, 0, wide.data(), static_cast<int>(wide.size()), out.data(), len, nullptr,
+                        nullptr);
     return out;
 }
 
@@ -56,7 +57,9 @@ int wmain(int argc, wchar_t** argv) {
         } else if (arg == "--json") {
             continue;
         } else if (arg == "--help" || arg == "-h") {
-            std::printf("usage: dsh_anim_bench --bench-anim --clip <file.webp> [--seconds N] [--pets N] [--fps N] [--json]\n");
+            std::printf(
+                "usage: dsh_anim_bench --bench-anim --clip <file.webp> [--seconds N] [--pets N] [--fps N] "
+                "[--json]\n");
             return 0;
         } else {
             std::fprintf(stderr, "unknown argument: %s\n", arg.c_str());

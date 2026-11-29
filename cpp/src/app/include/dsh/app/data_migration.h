@@ -16,22 +16,23 @@
 namespace dsh::app {
 
 struct LegacyDir {
-  std::string label;  // 日志里的来源说明，例如 legacy-install
-  std::filesystem::path path;
+    std::string label;  // 日志里的来源说明，例如 legacy-install
+    std::filesystem::path path;
 };
 
 /// 旧目录候选（顺序即优先级，第一个存在的胜出）。
 /// exeDir：当前可执行文件所在目录；appData：%APPDATA%；userHome：用户主目录。
-std::vector<LegacyDir> LegacyDataDirs(const std::filesystem::path& exeDir, const std::filesystem::path& appData,
+std::vector<LegacyDir> LegacyDataDirs(const std::filesystem::path& exeDir,
+                                      const std::filesystem::path& appData,
                                       const std::filesystem::path& userHome);
 
 /// 目录里有没有“用户数据”（排除 app.log / app.log.1 / .initialized）。
 bool DirectoryHasUserData(const std::filesystem::path& directory);
 
 struct MigrationResult {
-  bool migrated = false;
-  std::filesystem::path source;
-  std::string error;  // 非空 = 复制失败（已告警，启动继续）
+    bool migrated = false;
+    std::filesystem::path source;
+    std::string error;  // 非空 = 复制失败（已告警，启动继续）
 };
 
 /// 首次启动接管：targetDir 没有用户数据、且某个候选存在时，整目录复制过去。

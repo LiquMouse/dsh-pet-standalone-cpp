@@ -1,7 +1,6 @@
 #include "dsh/ui/demo.h"
 
 #include <commctrl.h>
-
 #include <string>
 
 #include "dsh/ui/chat_window.h"

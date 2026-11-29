@@ -1,48 +1,47 @@
 #include "dsh/app/app.h"
 #include <windows.h>
-#include <psapi.h>
-
-#include <mmsystem.h>
-
-#include <cstdint>
-#include <filesystem>
-#include <string>
-#include <system_error>
-#include <utility>
 
 #include <algorithm>
+#include <cstdint>
 #include <cstdio>
+#include <filesystem>
 #include <fstream>
 #include <functional>
 #include <map>
-#include <set>
 #include <memory>
+#include <mmsystem.h>
 #include <optional>
+#include <psapi.h>
+#include <set>
+#include <string>
+#include <system_error>
+#include <utility>
 #include <variant>
 
 #include "dsh/app/data_migration.h"
 #include "dsh/app/pet_animation.h"
 #include "dsh/app/pet_motion.h"
-#include "dsh/pet/behavior/physics.hpp"
-#include "dsh/pet/behavior/sleep.hpp"
-#include "dsh/app/ui_backend.h"
-#include "dsh/pet/anim/anim_decoder.hpp"
-#include "dsh/ui/chat_window.h"
-#include "dsh/ui/settings_window.h"
-#include "dsh/ui/model.h"
-#include "dsh/ui/tray_icon.h"
 #include "dsh/app/pet_runtime.h"
 #include "dsh/app/single_instance.h"
+#include "dsh/app/ui_backend.h"
+#include "dsh/pet/anim/anim_decoder.hpp"
+#include "dsh/pet/behavior/physics.hpp"
+#include "dsh/pet/behavior/sleep.hpp"
 #include "dsh/system/crash_dump.h"
 #include "dsh/system/shutdown_hooks.h"
+#include "dsh/ui/chat_window.h"
+#include "dsh/ui/model.h"
+#include "dsh/ui/settings_window.h"
+#include "dsh/ui/tray_icon.h"
 #if DSH_HAVE_HOST
 #include "host_app.hpp"
 #endif
-#include "json_types.hpp"
 #include "dsh/common/log.h"
 #include "dsh/common/paths.h"
 #include "dsh/common/utf8.h"
 #include "dsh/common/version.h"
+
+#include "json_types.hpp"
 
 namespace dsh::app {
 namespace {
@@ -61,7 +60,8 @@ TrayMessageHandler g_tray_handler;
 LRESULT CALLBACK TrayOwnerProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam) {
     if (g_tray_handler) {
         LRESULT result = 0;
-        if (g_tray_handler(message, wparam, lparam, &result)) return result;
+        if (g_tray_handler(message, wparam, lparam, &result))
+            return result;
     }
     return ::DefWindowProcW(hwnd, message, wparam, lparam);
 }
@@ -103,7 +103,8 @@ std::filesystem::path FindPackageRoot() {
             return directory;
         }
         const auto parent = directory.parent_path();
-        if (parent == directory) break;
+        if (parent == directory)
+            break;
         directory = parent;
     }
     return dsh::common::ExecutableDirectory();
@@ -165,9 +166,12 @@ int VerifyClips(const std::string& directory) {
     std::int64_t total_frames = 0;
     std::vector<std::string> failures;
     for (const auto& entry : std::filesystem::directory_iterator(dir, error)) {
-        if (error) break;
-        if (!entry.is_regular_file()) continue;
-        if (entry.path().extension() != L".webp") continue;
+        if (error)
+            break;
+        if (!entry.is_regular_file())
+            continue;
+        if (entry.path().extension() != L".webp")
+            continue;
         ++total;
         dsh::pet::anim::AnimDecoder decoder;
         std::string clip_error;
@@ -176,19 +180,20 @@ int VerifyClips(const std::string& directory) {
             continue;
         }
         dsh::pet::anim::AnimFrame frame;
-        if (!decoder.NextFrame(dsh::pet::anim::AnimDecoder::SteadyNowMs(), &frame) ||
-            frame.bgra == nullptr || frame.width <= 0) {
+        if (!decoder.NextFrame(dsh::pet::anim::AnimDecoder::SteadyNowMs(), &frame) || frame.bgra == nullptr ||
+            frame.width <= 0) {
             failures.push_back(dsh::common::PathToUtf8(entry.path().filename()) + ": no frame");
             continue;
         }
         ++ok;
-        if (frame.hasAlpha) ++with_alpha;
+        if (frame.hasAlpha)
+            ++with_alpha;
         total_frames += decoder.Info().frameCount;
     }
-    std::printf("verify-clips: total=%d decoded=%d with_alpha=%d frames=%lld failures=%d\n", total,
-                ok, with_alpha, static_cast<long long>(total_frames),
-                static_cast<int>(failures.size()));
-    for (const std::string& failure : failures) std::printf("  FAIL %s\n", failure.c_str());
+    std::printf("verify-clips: total=%d decoded=%d with_alpha=%d frames=%lld failures=%d\n", total, ok,
+                with_alpha, static_cast<long long>(total_frames), static_cast<int>(failures.size()));
+    for (const std::string& failure : failures)
+        std::printf("  FAIL %s\n", failure.c_str());
     return failures.empty() && total > 0 ? 0 : 1;
 }
 
@@ -266,8 +271,9 @@ int Run(HINSTANCE instance, const AppOptions& options) {
         if (migration_disabled) {
             DSH_LOG_INFO("legacy data migration disabled by DSH_PET_SKIP_MIGRATION=1");
         }
-        const MigrationResult migration =
-            migration_disabled ? MigrationResult{} : MigrateLegacyData(data_root.petDataDirectory, candidates);
+        const MigrationResult migration = migration_disabled
+                                              ? MigrationResult{}
+                                              : MigrateLegacyData(data_root.petDataDirectory, candidates);
         if (migration.migrated) {
             DSH_LOG_INFO("migrated legacy data from {}", dsh::common::PathToUtf8(migration.source));
         } else if (!migration.error.empty()) {
@@ -310,10 +316,18 @@ int Run(HINSTANCE instance, const AppOptions& options) {
         host_options.log = [](int level, std::string_view message) {
             const std::string text(message);
             switch (level) {
-                case 0: DSH_LOG_DEBUG("{}", text); break;
-                case 1: DSH_LOG_INFO("{}", text); break;
-                case 2: DSH_LOG_WARN("{}", text); break;
-                default: DSH_LOG_ERROR("{}", text); break;
+                case 0:
+                    DSH_LOG_DEBUG("{}", text);
+                    break;
+                case 1:
+                    DSH_LOG_INFO("{}", text);
+                    break;
+                case 2:
+                    DSH_LOG_WARN("{}", text);
+                    break;
+                default:
+                    DSH_LOG_ERROR("{}", text);
+                    break;
             }
         };
         const DWORD loop_thread_id = ::GetCurrentThreadId();
@@ -351,7 +365,8 @@ int Run(HINSTANCE instance, const AppOptions& options) {
     if (pets.Reload(pet_options, &pet_error)) {
         DSH_LOG_INFO("pet windows: {} ({})", pets.WindowCount(), pets.DescribeWindows());
         const std::string adapter = dsh::common::Utf8FromWide(pets.FirstAdapterName());
-        if (!adapter.empty()) DSH_LOG_INFO("overlay d3d adapter: {}", adapter);
+        if (!adapter.empty())
+            DSH_LOG_INFO("overlay d3d adapter: {}", adapter);
     } else {
         DSH_LOG_WARN("pet windows unavailable: {}", pet_error);
     }
@@ -409,9 +424,9 @@ int Run(HINSTANCE instance, const AppOptions& options) {
             animation_options.animationsJson = animations_json;
             animation_options.fontJson = font_json;
             animation_options.canvas = platform::Rect{0, 0, info.bounds.w, info.bounds.h};
-            animation_options.petRect = platform::Rect{info.petRect.x - info.bounds.x,
-                                                      info.petRect.y - info.bounds.y,
-                                                      info.petRect.w, info.petRect.h};
+            animation_options.petRect =
+                platform::Rect{info.petRect.x - info.bounds.x, info.petRect.y - info.bounds.y, info.petRect.w,
+                               info.petRect.h};
             animation_options.bottomPadPx = info.bottomPad;
             std::string animation_error;
             std::shared_ptr<PetAnimation> animation =
@@ -432,8 +447,7 @@ int Run(HINSTANCE instance, const AppOptions& options) {
                     it != entry_value.end() && it->is_boolean()) {
                     confine = it->get<bool>();
                 }
-                if (const auto it = entry_value.find("physics");
-                    it != entry_value.end() && it->is_object()) {
+                if (const auto it = entry_value.find("physics"); it != entry_value.end() && it->is_object()) {
                     physics.gravity = it->value("gravity", physics.gravity);
                     physics.restitution = it->value("restitution", physics.restitution);
                     physics.ground_friction = it->value("groundFriction", physics.ground_friction);
@@ -453,17 +467,16 @@ int Run(HINSTANCE instance, const AppOptions& options) {
                 motion_scale = platform::ScaleFromDpi(monitors.front().dpi);
                 for (const platform::MonitorDesc& monitor : monitors) {
                     const double s = platform::ScaleFromDpi(monitor.dpi);
-                    motion_config.work_areas_dip.push_back(
-                        dsh::pet::behavior::Rect{monitor.work.x / s, monitor.work.y / s,
-                                                 monitor.work.w / s, monitor.work.h / s});
+                    motion_config.work_areas_dip.push_back(dsh::pet::behavior::Rect{
+                        monitor.work.x / s, monitor.work.y / s, monitor.work.w / s, monitor.work.h / s});
                     motion_config.panels_dip.push_back(
                         dsh::pet::behavior::Rect{monitor.bounds.x / s, monitor.bounds.y / s,
                                                  monitor.bounds.w / s, monitor.bounds.h / s});
                 }
             }
             const double scale = motion_scale > 0 ? motion_scale : 1.0;
-            const auto motion = std::make_shared<PetMotion>(
-                motion_config, info.petRect.x / scale, info.petRect.y / scale);
+            const auto motion =
+                std::make_shared<PetMotion>(motion_config, info.petRect.x / scale, info.petRect.y / scale);
             motions[info.id] = motion;
             motion_margins[info.id] = {info.petRect.x - info.bounds.x, info.petRect.y - info.bounds.y};
 
@@ -475,11 +488,13 @@ int Run(HINSTANCE instance, const AppOptions& options) {
             pointer_callbacks.button = [pet_id, motion, animation, scale, names, &pets](
                                            int button, bool down, platform::Point screen) {
                 platform::Rect bounds{};
-                if (!pets.BoundsOf(pet_id, &bounds)) return;
+                if (!pets.BoundsOf(pet_id, &bounds))
+                    return;
                 const double now = static_cast<double>(::GetTickCount64());
                 const platform::Point canvas{screen.x - bounds.x, screen.y - bounds.y};
                 if (button == 1) {
-                    if (!down) return;
+                    if (!down)
+                        return;
                     // 右键：在光标处弹「动作」菜单（画布坐标）。
                     // 菜单锚点夹进画布：动画池可能有一二十项，按光标弹会被窗口下沿裁掉。
                     // 行高约 38px（overlay 的 MENU_CSS 口径）；保守按 40px 估，留 12px 边距。
@@ -490,8 +505,10 @@ int Run(HINSTANCE instance, const AppOptions& options) {
                         const double shifted = bounds.h - 12 - menu_height;
                         anchor.y = shifted < 12 ? 12 : static_cast<int>(std::lround(shifted));
                     }
-                    if (anchor.x + 220 > bounds.w - 12) anchor.x = bounds.w - 232;
-                    if (anchor.x < 12) anchor.x = 12;
+                    if (anchor.x + 220 > bounds.w - 12)
+                        anchor.x = bounds.w - 232;
+                    if (anchor.x < 12)
+                        anchor.x = 12;
                     std::vector<dsh::pet::overlay::MenuItem> items;
                     items.reserve(names.size());
                     for (std::size_t index = 0; index < names.size(); ++index) {
@@ -500,7 +517,8 @@ int Run(HINSTANCE instance, const AppOptions& options) {
                     animation->SetMenu(std::move(items), anchor);
                     return;
                 }
-                if (button != 0) return;
+                if (button != 0)
+                    return;
                 if (down) {
                     if (animation->MenuOpen()) {
                         const int action = animation->HitTestMenu(canvas);
@@ -514,18 +532,22 @@ int Run(HINSTANCE instance, const AppOptions& options) {
                     animation->PlayPool("drag");
                 } else {
                     const auto release = motion->EndDrag(now);
-                    if (release.click) animation->PlayPool("clicks");
+                    if (release.click)
+                        animation->PlayPool("clicks");
                 }
             };
             pointer_callbacks.move = [motion, scale](platform::Point screen) {
-                if (!motion->dragging()) return;
+                if (!motion->dragging())
+                    return;
                 const double now = static_cast<double>(::GetTickCount64());
                 motion->DragTo(screen.x / scale, screen.y / scale, now);
             };
             pointer_callbacks.hit_test = [pet_id, animation, &pets](platform::Point screen) {
-                if (!animation->MenuOpen()) return false;
+                if (!animation->MenuOpen())
+                    return false;
                 platform::Rect bounds{};
-                if (!pets.BoundsOf(pet_id, &bounds)) return false;
+                if (!pets.BoundsOf(pet_id, &bounds))
+                    return false;
                 const platform::Point canvas{screen.x - bounds.x, screen.y - bounds.y};
                 return animation->HitTestMenu(canvas) >= 0;
             };
@@ -556,14 +578,16 @@ int Run(HINSTANCE instance, const AppOptions& options) {
         if (options.demoMenu) {
             for (const PetWindowInfo& info : pets.Windows()) {
                 const auto& names = animation_names[info.id];
-                if (names.empty()) continue;
+                if (names.empty())
+                    continue;
                 std::vector<dsh::pet::overlay::MenuItem> items;
                 items.reserve(names.size());
                 for (std::size_t index = 0; index < names.size(); ++index) {
                     items.push_back({names[index], static_cast<int>(index), true});
                 }
                 for (auto& [id, animation] : animations) {
-                    if (id != info.id) continue;
+                    if (id != info.id)
+                        continue;
                     animation->SetMenu(std::move(items), platform::Point{20, 20});
                     break;
                 }
@@ -589,8 +613,7 @@ int Run(HINSTANCE instance, const AppOptions& options) {
                           static_cast<std::streamsize>(pixels.size()));
                 std::ofstream meta(directory / (info.id + ".txt"));
                 meta << width << " " << height << "\n";
-                DSH_LOG_INFO("captured {}x{} canvas to {}", width, height,
-                             dsh::common::PathToUtf8(file));
+                DSH_LOG_INFO("captured {}x{} canvas to {}", width, height, dsh::common::PathToUtf8(file));
             }
         }
         const int presented = pets.PresentAll();
@@ -601,7 +624,8 @@ int Run(HINSTANCE instance, const AppOptions& options) {
         // 把 pets.<id>.say 写进气泡、pets.<id>.anim 点播、sections.workStatus 切档位动画。
         poll_state = [&]() {
             const std::string state_json = dsh::host::GetStateJson();
-            if (state_json.empty()) return;
+            if (state_json.empty())
+                return;
             dsh::host::Json state;
             try {
                 state = dsh::host::Json::parse(state_json);
@@ -612,10 +636,10 @@ int Run(HINSTANCE instance, const AppOptions& options) {
             if (pets_it != state.end() && pets_it->is_object()) {
                 for (const auto& [id, animation] : animations) {
                     const auto pet_it = pets_it->find(id);
-                    if (pet_it == pets_it->end()) continue;
+                    if (pet_it == pets_it->end())
+                        continue;
                     if (const auto say = pet_it->find("say"); say != pet_it->end()) {
-                        const std::int64_t counter =
-                            say->value("counter", static_cast<std::int64_t>(0));
+                        const std::int64_t counter = say->value("counter", static_cast<std::int64_t>(0));
                         if (say_counters[id] != counter) {
                             say_counters[id] = counter;
                             std::string text;
@@ -627,8 +651,7 @@ int Run(HINSTANCE instance, const AppOptions& options) {
                         }
                     }
                     if (const auto anim = pet_it->find("anim"); anim != pet_it->end()) {
-                        const std::int64_t counter =
-                            anim->value("counter", static_cast<std::int64_t>(0));
+                        const std::int64_t counter = anim->value("counter", static_cast<std::int64_t>(0));
                         if (anim_counters[id] != counter) {
                             anim_counters[id] = counter;
                             if (const auto data = anim->find("data");
@@ -644,8 +667,7 @@ int Run(HINSTANCE instance, const AppOptions& options) {
                 if (const auto work = sections->find("workStatus");
                     work != sections->end() && work->is_object()) {
                     std::string display_state;
-                    if (const auto data = work->find("data");
-                        data != work->end() && data->is_object()) {
+                    if (const auto data = work->find("data"); data != work->end() && data->is_object()) {
                         if (const auto value = data->find("state");
                             value != data->end() && value->is_string()) {
                             display_state = value->get<std::string>();
@@ -686,7 +708,8 @@ int Run(HINSTANCE instance, const AppOptions& options) {
     const std::vector<std::string> pet_ids = pets.PetIds();
     const std::string active_pet = pet_ids.empty() ? std::string("main") : pet_ids.front();
     chat_backend.SetReplySink([&chat_window](std::string_view pet_id, std::string_view text) {
-        if (chat_window && chat_window->pet_id() == pet_id) chat_window->AppendAssistant(text);
+        if (chat_window && chat_window->pet_id() == pet_id)
+            chat_window->AppendAssistant(text);
     });
     HWND tray_owner = CreateTrayOwnerWindow(instance);
     dsh::ui::TrayCallbacks tray_callbacks;
@@ -719,9 +742,7 @@ int Run(HINSTANCE instance, const AppOptions& options) {
         }
     };
     const DWORD quit_thread_id = ::GetCurrentThreadId();
-    tray_callbacks.onQuit = [quit_thread_id]() {
-        ::PostThreadMessageW(quit_thread_id, kMessageExit, 0, 0);
-    };
+    tray_callbacks.onQuit = [quit_thread_id]() { ::PostThreadMessageW(quit_thread_id, kMessageExit, 0, 0); };
     if (options.openChat) {
         // 兜住 C++ 异常：ui 模块的解析错误不该把整个进程 abort 掉（托盘路径同理）。
         // 注意必须放在 std::move(tray_callbacks) 之前——移动后的 std::function 调用会抛
@@ -750,7 +771,8 @@ int Run(HINSTANCE instance, const AppOptions& options) {
     // 帧节拍：用真实窗口的 WM_TIMER 驱动（GetMessage 阻塞等消息，空闲时 CPU ≈ 0）。
     const HWND frame_timer_target = tray_owner;
     const auto arm_frame_timer = [frame_timer_target](DWORD delay_ms) {
-        if (frame_timer_target == nullptr) return;
+        if (frame_timer_target == nullptr)
+            return;
         ::SetTimer(frame_timer_target, kFrameTimerId, delay_ms < 4 ? 4 : delay_ms, nullptr);
     };
     arm_frame_timer(8);
@@ -812,10 +834,12 @@ int Run(HINSTANCE instance, const AppOptions& options) {
     while (running) {
         const BOOL got = ::GetMessageW(&message, nullptr, 0, 0);
         if (got <= 0) {
-            if (got == 0) exit_code = static_cast<int>(message.wParam);
+            if (got == 0)
+                exit_code = static_cast<int>(message.wParam);
             break;
         }
-        if (probe.active) ++probe.message_counts[message.message];
+        if (probe.active)
+            ++probe.message_counts[message.message];
         if (message.message == kMessageExit) {
             DSH_LOG_INFO("exit requested; leaving message loop");
             running = false;
@@ -824,7 +848,8 @@ int Run(HINSTANCE instance, const AppOptions& options) {
         if (message.message == kMessageWake) {
             DSH_LOG_INFO("wake request: opening settings window");
 #if DSH_HAVE_HOST
-            if (settings_ready) settings_window.Show();
+            if (settings_ready)
+                settings_window.Show();
 #endif
             continue;
         }
@@ -836,10 +861,12 @@ int Run(HINSTANCE instance, const AppOptions& options) {
         const double loop_start_us = probe.active ? QpcMicros() : 0.0;
         const double after_msg_us = loop_start_us;
         const std::int64_t now_ms = static_cast<std::int64_t>(::GetTickCount64());
-        static const bool poll_disabled = dsh::common::EnvironmentVariableUtf8(L"DSH_PET_NO_POLL").has_value();
+        static const bool poll_disabled =
+            dsh::common::EnvironmentVariableUtf8(L"DSH_PET_NO_POLL").has_value();
         if (!poll_disabled && now_ms - last_ui_poll_ms >= 250) {
             last_ui_poll_ms = now_ms;
-            if (poll_state) poll_state();
+            if (poll_state)
+                poll_state();
 #if DSH_HAVE_HOST
             chat_backend.PollReplies();
 #endif
@@ -861,9 +888,11 @@ int Run(HINSTANCE instance, const AppOptions& options) {
             dt = std::clamp(dt, 0.001, 1.0 / 30.0);
             for (const auto& [id, motion] : motions) {
                 const auto step = motion->Tick(dt);
-                if (!step.moved) continue;
+                if (!step.moved)
+                    continue;
                 platform::Rect bounds{};
-                if (!pets.BoundsOf(id, &bounds)) continue;
+                if (!pets.BoundsOf(id, &bounds))
+                    continue;
                 const auto margin = motion_margins[id];
                 bounds.x = static_cast<int>(std::lround(motion->x() * motion_scale)) - margin.first;
                 bounds.y = static_cast<int>(std::lround(motion->y() * motion_scale)) - margin.second;
@@ -872,8 +901,10 @@ int Run(HINSTANCE instance, const AppOptions& options) {
                     (void)sleeper_it;
                 }
                 for (auto& [animation_id, animation] : animations) {
-                    if (animation_id != id) continue;
-                    if (step.landed) animation->PlayPool("idle");
+                    if (animation_id != id)
+                        continue;
+                    if (step.landed)
+                        animation->PlayPool("idle");
                     break;
                 }
             }
@@ -915,13 +946,13 @@ int Run(HINSTANCE instance, const AppOptions& options) {
                 const double frame_ms = static_cast<double>(tick_end_ms - tick_start_ms);
                 ++probe.frames;
                 probe.total_frame_ms += frame_ms;
-                if (frame_ms > probe.worst_frame_ms) probe.worst_frame_ms = frame_ms;
+                if (frame_ms > probe.worst_frame_ms)
+                    probe.worst_frame_ms = frame_ms;
             }
             if (probe.first_frame_ms < 0 && presented_now > 0) {
                 probe.first_frame_ms = static_cast<double>(tick_end_ms - run_started_ms);
             }
-            if (tick_end_ms - probe.started_ms >=
-                static_cast<std::int64_t>(probe.seconds * 1000.0)) {
+            if (tick_end_ms - probe.started_ms >= static_cast<std::int64_t>(probe.seconds * 1000.0)) {
                 FILETIME creation{}, exit_time{}, kernel{}, user{};
                 ::GetProcessTimes(::GetCurrentProcess(), &creation, &exit_time, &kernel, &user);
                 const std::uint64_t cpu_now =
@@ -950,8 +981,7 @@ int Run(HINSTANCE instance, const AppOptions& options) {
                     "worst_frame_ms={:.1f} first_frame_ms={:.0f} cpu_pct={:.2f} rss_mib={:.1f} "
                     "private_mib={:.1f} ms/loop msg={:.2f} poll={:.2f} tick={:.2f} wait={:.2f} total={:.2f}",
                     wall_s, pets.WindowCount(), probe.frames, probe.ticks, avg_fps,
-                    probe.frames > 0 ? probe.total_frame_ms / probe.frames : 0.0,
-                    probe.worst_frame_ms,
+                    probe.frames > 0 ? probe.total_frame_ms / probe.frames : 0.0, probe.worst_frame_ms,
                     probe.first_frame_ms < 0 ? 0.0 : probe.first_frame_ms, cpu_pct, rss_mib, private_mib,
                     probe.ticks > 0 ? probe.us_loop / probe.ticks / 1000.0 : 0.0,
                     probe.ticks > 0 ? probe.us_msg / probe.ticks / 1000.0 : 0.0,
@@ -961,13 +991,14 @@ int Run(HINSTANCE instance, const AppOptions& options) {
                     probe.ticks > 0 ? probe.us_loop / probe.ticks / 1000.0 : 0.0);
                 {
                     std::vector<std::pair<long long, UINT>> top;
-                    for (const auto& [id, count] : probe.message_counts) top.emplace_back(count, id);
-                    std::sort(top.begin(), top.end(), [](const auto& a, const auto& b) {
-                        return a.first > b.first;
-                    });
+                    for (const auto& [id, count] : probe.message_counts)
+                        top.emplace_back(count, id);
+                    std::sort(top.begin(), top.end(),
+                              [](const auto& a, const auto& b) { return a.first > b.first; });
                     std::string summary;
                     for (std::size_t i = 0; i < top.size() && i < 6; ++i) {
-                        if (!summary.empty()) summary += " ";
+                        if (!summary.empty())
+                            summary += " ";
                         summary += "0x" + [&] {
                             char buffer[16]{};
                             std::snprintf(buffer, sizeof(buffer), "%04X", top[i].second);
@@ -986,7 +1017,8 @@ int Run(HINSTANCE instance, const AppOptions& options) {
         DWORD wait_ms = 16;
         for (const auto& [id, animation] : animations) {
             const std::int64_t until_next = animation->MsUntilNextFrame();
-            if (until_next <= 0) continue;
+            if (until_next <= 0)
+                continue;
             wait_ms = static_cast<DWORD>(std::min<DWORD>(wait_ms, static_cast<DWORD>(until_next)));
         }
         arm_frame_timer(wait_ms);
@@ -1002,9 +1034,11 @@ int Run(HINSTANCE instance, const AppOptions& options) {
 #if DSH_HAVE_HOST
     tray_icon.Uninstall();
     g_tray_handler = nullptr;
-    if (chat_window) chat_window->Close();
+    if (chat_window)
+        chat_window->Close();
     settings_window.Close();
-    if (tray_owner != nullptr) ::DestroyWindow(tray_owner);
+    if (tray_owner != nullptr)
+        ::DestroyWindow(tray_owner);
 #endif
     instance_lock.StopWatching();
     // 退出清理按 LIFO：后注册先执行，保证宠物窗先释放、HTTP 服务后停。

@@ -19,11 +19,11 @@ inline constexpr int kTopmostWatchdogTickMs = 1000;
 inline constexpr int kTopmostReassertMs = 5000;
 
 struct TopmostWatchdogState {
-  long long nowMs = 0;
-  long long lastAssertMs = 0;
-  bool destroyed = false;
-  bool visible = true;
-  bool paused = false;
+    long long nowMs = 0;
+    long long lastAssertMs = 0;
+    bool destroyed = false;
+    bool visible = true;
+    bool paused = false;
 };
 
 /// 这一拍要不要重新置顶。

@@ -17,16 +17,18 @@ using MeasureFn = std::function<float(std::string_view utf8, double fontPx)>;
 inline constexpr char kEllipsis[] = "\xE2\x80\xA6";  // … (U+2026)
 
 struct WrappedLine {
-  std::string text;
-  float width = 0.0f;
-  bool truncated = false;
+    std::string text;
+    float width = 0.0f;
+    bool truncated = false;
 };
 
 struct WrapResult {
-  std::vector<WrappedLine> lines;
-  bool truncated = false;
-  float widest = 0.0f;
-  bool empty() const { return lines.empty(); }
+    std::vector<WrappedLine> lines;
+    bool truncated = false;
+    float widest = 0.0f;
+    bool empty() const {
+        return lines.empty();
+    }
 };
 
 /// 按最大宽度折行，最多 maxLines 行；放不下的尾巴用「…」收尾（最后一行的 truncated=true）。
@@ -38,8 +40,7 @@ WrapResult WrapText(std::string_view text, double fontPx, double maxWidth, int m
                     const MeasureFn& measure);
 
 /// 单行截断：第一行放不下就裁到放得下并补「…」。
-std::string EllipsizeLine(std::string_view text, double fontPx, double maxWidth,
-                          const MeasureFn& measure);
+std::string EllipsizeLine(std::string_view text, double fontPx, double maxWidth, const MeasureFn& measure);
 
 /// 每码点固定宽度的测量桩（单测用；ASCII 0.5em、CJK 1em、其余 0.5em）。
 MeasureFn FixedWidthMeasurer();

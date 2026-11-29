@@ -82,11 +82,11 @@ AppOptions ParseCommandLine(const std::vector<std::wstring>& arguments) {
                 }
                 value = arguments[++index];
             } else {
-                options.warnings.push_back("unknown option ignored: " +
-                                           dsh::common::Utf8FromWide(argument));
+                options.warnings.push_back("unknown option ignored: " + dsh::common::Utf8FromWide(argument));
                 continue;
             }
-            if (!value.empty()) options.verifyClipsDir = dsh::common::Utf8FromWide(value);
+            if (!value.empty())
+                options.verifyClipsDir = dsh::common::Utf8FromWide(value);
             continue;
         }
         if (StartsWith(argument, L"--capture-frame")) {
@@ -100,11 +100,11 @@ AppOptions ParseCommandLine(const std::vector<std::wstring>& arguments) {
                 }
                 value = arguments[++index];
             } else {
-                options.warnings.push_back("unknown option ignored: " +
-                                           dsh::common::Utf8FromWide(argument));
+                options.warnings.push_back("unknown option ignored: " + dsh::common::Utf8FromWide(argument));
                 continue;
             }
-            if (!value.empty()) options.captureFrameDir = dsh::common::Utf8FromWide(value);
+            if (!value.empty())
+                options.captureFrameDir = dsh::common::Utf8FromWide(value);
             continue;
         }
         if (argument == L"--demo-menu") {
@@ -122,8 +122,7 @@ AppOptions ParseCommandLine(const std::vector<std::wstring>& arguments) {
                 }
                 value = arguments[++index];
             } else {
-                options.warnings.push_back("unknown option ignored: " +
-                                           dsh::common::Utf8FromWide(argument));
+                options.warnings.push_back("unknown option ignored: " + dsh::common::Utf8FromWide(argument));
                 continue;
             }
             try {

@@ -19,9 +19,9 @@ Json QueryBalance(const std::string& provider, const KeyResolver& resolveKey, co
 
 // 已登记（可查余额）的服务商 id → 需要的密钥名（空串 = 无密钥；nullopt = 不支持查询）
 struct BalanceProviderInfo {
-  std::string id;
-  std::string keyRef;      // 空串 = 该路由没有 API Key
-  std::string shape;       // money / windows
+    std::string id;
+    std::string keyRef;  // 空串 = 该路由没有 API Key
+    std::string shape;   // money / windows
 };
 
 }  // namespace dsh::host

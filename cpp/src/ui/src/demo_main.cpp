@@ -25,7 +25,8 @@ void EnablePerMonitorV2() {
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE /*previous*/, PWSTR commandLine, int /*show*/) {
     EnablePerMonitorV2();
     dsh::ui::UiDemoOptions options;
-    const std::wstring_view args = commandLine != nullptr ? std::wstring_view(commandLine) : std::wstring_view();
+    const std::wstring_view args =
+        commandLine != nullptr ? std::wstring_view(commandLine) : std::wstring_view();
     if (args.find(L"--chat") != std::wstring_view::npos) {
         options.showChat = true;
         options.showSettings = false;

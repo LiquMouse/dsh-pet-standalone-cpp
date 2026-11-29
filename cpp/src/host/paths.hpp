@@ -25,10 +25,10 @@ std::filesystem::path PetDataDir(const std::filesystem::path& dshHome);
 
 // 配置路径集：内置默认 + 用户主配置 + 文件宠物目录（旧实现 ConfigPaths 的同构）
 struct ConfigPaths {
-  std::filesystem::path defaultFile;     // <packageRoot>/assets/config.jsonc
-  std::filesystem::path userFile;        // <dataDir>/main-config.jsonc
-  std::filesystem::path legacyUserFile;  // <dataDir>/main-config.json（读取回落 + 启动迁移）
-  std::filesystem::path petDir;          // <dataDir>/pet
+    std::filesystem::path defaultFile;     // <packageRoot>/assets/config.jsonc
+    std::filesystem::path userFile;        // <dataDir>/main-config.jsonc
+    std::filesystem::path legacyUserFile;  // <dataDir>/main-config.json（读取回落 + 启动迁移）
+    std::filesystem::path petDir;          // <dataDir>/pet
 };
 
 ConfigPaths MakeConfigPaths(const std::filesystem::path& packageRoot, const std::filesystem::path& dshHome);

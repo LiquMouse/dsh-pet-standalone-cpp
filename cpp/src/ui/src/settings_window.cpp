@@ -1,14 +1,13 @@
 #include "dsh/ui/settings_window.h"
 
-#include <commctrl.h>
-#include <shellapi.h>
-#include <uxtheme.h>
-#include <windowsx.h>
-
 #include <algorithm>
 #include <cmath>
+#include <commctrl.h>
 #include <filesystem>
+#include <shellapi.h>
 #include <string>
+#include <uxtheme.h>
+#include <windowsx.h>
 
 #include <nlohmann/json.hpp>
 
@@ -184,9 +183,9 @@ HWND SettingsWindow::AddField(int page, const wchar_t* label, const wchar_t* cls
         row.label = ::CreateWindowExW(0, L"STATIC", label, WS_CHILD | WS_VISIBLE | SS_LEFT | SS_NOPREFIX, 0,
                                       0, 10, 10, hwnd_, nullptr, instance_, nullptr);
     }
-    row.control = ::CreateWindowExW(WS_EX_CLIENTEDGE, cls, L"", WS_CHILD | WS_VISIBLE | style, 0, 0, 10, 10,
-                                    hwnd_, reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)), instance_,
-                                    nullptr);
+    row.control =
+        ::CreateWindowExW(WS_EX_CLIENTEDGE, cls, L"", WS_CHILD | WS_VISIBLE | style, 0, 0, 10, 10, hwnd_,
+                          reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)), instance_, nullptr);
     row.controlWidth = controlWidth;
     rows_[page].push_back(row);
     return row.control;
@@ -197,9 +196,9 @@ HWND SettingsWindow::AddStatic(int page, const wchar_t* text, int id) {
         return nullptr;
     }
     RowSpec row;
-    row.control = ::CreateWindowExW(0, L"STATIC", text, WS_CHILD | WS_VISIBLE | SS_LEFT | SS_NOPREFIX, 0, 0,
-                                    10, 10, hwnd_, reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)),
-                                    instance_, nullptr);
+    row.control =
+        ::CreateWindowExW(0, L"STATIC", text, WS_CHILD | WS_VISIBLE | SS_LEFT | SS_NOPREFIX, 0, 0, 10, 10,
+                          hwnd_, reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)), instance_, nullptr);
     rows_[page].push_back(row);
     return row.control;
 }
@@ -209,10 +208,9 @@ HWND SettingsWindow::AddCheck(int page, const wchar_t* text, int id) {
         return nullptr;
     }
     RowSpec row;
-    row.control = ::CreateWindowExW(0, L"BUTTON", text,
-                                    WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX, 0, 0, 10, 10,
-                                    hwnd_, reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)), instance_,
-                                    nullptr);
+    row.control =
+        ::CreateWindowExW(0, L"BUTTON", text, WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX, 0, 0, 10,
+                          10, hwnd_, reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)), instance_, nullptr);
     row.checkRow = true;
     rows_[page].push_back(row);
     return row.control;
@@ -223,9 +221,9 @@ HWND SettingsWindow::AddButton(int page, const wchar_t* text, int id) {
         return nullptr;
     }
     RowSpec row;
-    row.control = ::CreateWindowExW(0, L"BUTTON", text, WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON,
-                                    0, 0, 10, 10, hwnd_, reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)),
-                                    instance_, nullptr);
+    row.control =
+        ::CreateWindowExW(0, L"BUTTON", text, WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON, 0, 0, 10,
+                          10, hwnd_, reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)), instance_, nullptr);
     row.controlWidth = 200;
     rows_[page].push_back(row);
     return row.control;
@@ -237,14 +235,12 @@ HWND SettingsWindow::AddButtonPair(int page, const wchar_t* leftText, int leftId
         return nullptr;
     }
     RowSpec row;
-    row.control = ::CreateWindowExW(0, L"BUTTON", leftText,
-                                    WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON, 0, 0, 10, 10,
-                                    hwnd_, reinterpret_cast<HMENU>(static_cast<INT_PTR>(leftId)),
-                                    instance_, nullptr);
-    row.second = ::CreateWindowExW(0, L"BUTTON", rightText,
-                                   WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON, 0, 0, 10, 10,
-                                   hwnd_, reinterpret_cast<HMENU>(static_cast<INT_PTR>(rightId)),
-                                   instance_, nullptr);
+    row.control = ::CreateWindowExW(
+        0, L"BUTTON", leftText, WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON, 0, 0, 10, 10, hwnd_,
+        reinterpret_cast<HMENU>(static_cast<INT_PTR>(leftId)), instance_, nullptr);
+    row.second = ::CreateWindowExW(
+        0, L"BUTTON", rightText, WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON, 0, 0, 10, 10, hwnd_,
+        reinterpret_cast<HMENU>(static_cast<INT_PTR>(rightId)), instance_, nullptr);
     row.controlWidth = 200;
     rows_[page].push_back(row);
     return row.control;
@@ -253,11 +249,9 @@ HWND SettingsWindow::AddButtonPair(int page, const wchar_t* leftText, int leftId
 HWND SettingsWindow::AddEdit(int page, const wchar_t* label, int id, bool spinner, int spinId) {
     HWND edit = AddField(page, label, L"EDIT", WS_TABSTOP | ES_AUTOHSCROLL | ES_LEFT, id, 200);
     if (spinner && edit != nullptr && !rows_[page].empty()) {
-        HWND spin = ::CreateWindowExW(0, UPDOWN_CLASSW, L"",
-                                      WS_CHILD | WS_VISIBLE | UDS_SETBUDDYINT | UDS_ARROWKEYS |
-                                          UDS_NOTHOUSANDS,
-                                      0, 0, 10, 10, hwnd_, reinterpret_cast<HMENU>(static_cast<INT_PTR>(spinId)),
-                                      instance_, nullptr);
+        HWND spin = ::CreateWindowExW(
+            0, UPDOWN_CLASSW, L"", WS_CHILD | WS_VISIBLE | UDS_SETBUDDYINT | UDS_ARROWKEYS | UDS_NOTHOUSANDS,
+            0, 0, 10, 10, hwnd_, reinterpret_cast<HMENU>(static_cast<INT_PTR>(spinId)), instance_, nullptr);
         ::SendMessageW(spin, UDM_SETBUDDY, reinterpret_cast<WPARAM>(edit), 0);
         rows_[page].back().second = spin;
     }
@@ -265,12 +259,11 @@ HWND SettingsWindow::AddEdit(int page, const wchar_t* label, int id, bool spinne
 }
 
 void SettingsWindow::CreateControls() {
-    controls_.tab = ::CreateWindowExW(0, WC_TABCONTROLW, L"", WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS |
-                                                                            WS_TABSTOP,
-                                      0, 0, 10, 10, hwnd_,
-                                      reinterpret_cast<HMENU>(static_cast<INT_PTR>(kIdTab)), instance_, nullptr);
-    static const wchar_t* const kPageTitles[kPageCount] = {L"宠物", L"外观与字体", L"手感", L"对话与配图",
-                                                           L"AI 模型与密钥", L"存储与关于"};
+    controls_.tab = ::CreateWindowExW(
+        0, WC_TABCONTROLW, L"", WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS | WS_TABSTOP, 0, 0, 10, 10, hwnd_,
+        reinterpret_cast<HMENU>(static_cast<INT_PTR>(kIdTab)), instance_, nullptr);
+    static const wchar_t* const kPageTitles[kPageCount] = {L"宠物",       L"外观与字体",    L"手感",
+                                                           L"对话与配图", L"AI 模型与密钥", L"存储与关于"};
     for (int i = 0; i < kPageCount; ++i) {
         TCITEMW item{};
         item.mask = TCIF_TEXT;
@@ -282,12 +275,10 @@ void SettingsWindow::CreateControls() {
     AddStatic(kPagePets, L"宠物列表（pets[]；新增会复制第一只宠物的字段）");
     {
         RowSpec row;
-        row.control = ::CreateWindowExW(WS_EX_CLIENTEDGE, L"LISTBOX", L"",
-                                        WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_VSCROLL | LBS_NOTIFY |
-                                            LBS_NOINTEGRALHEIGHT,
-                                        0, 0, 10, 10, hwnd_,
-                                        reinterpret_cast<HMENU>(static_cast<INT_PTR>(kIdPetList)), instance_,
-                                        nullptr);
+        row.control = ::CreateWindowExW(
+            WS_EX_CLIENTEDGE, L"LISTBOX", L"",
+            WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_VSCROLL | LBS_NOTIFY | LBS_NOINTEGRALHEIGHT, 0, 0, 10, 10,
+            hwnd_, reinterpret_cast<HMENU>(static_cast<INT_PTR>(kIdPetList)), instance_, nullptr);
         row.fixedHeight = 140;
         rows_[kPagePets].push_back(row);
         controls_.petList = row.control;
@@ -346,12 +337,12 @@ void SettingsWindow::CreateControls() {
     AddStatic(kPagePhysics, L"physics 六项整段写回：重力 0 = 无重力，地面摩擦 0 = 冰面。");
 
     // ---- 对话与配图 ----
-    controls_.memoryRounds = AddEdit(kPageBehavior, L"记忆轮数（0 = 不带历史）", kIdMemoryRounds, true,
-                                     kIdMemoryRoundsSpin);
-    controls_.imageLimit = AddEdit(kPageBehavior, L"配图上限（0 = 不限制）", kIdImageLimit, true,
-                                   kIdImageLimitSpin);
-    controls_.sleepAfter = AddEdit(kPageBehavior, L"超时睡觉（秒，0 = 不睡）", kIdSleepAfter, true,
-                                   kIdSleepAfterSpin);
+    controls_.memoryRounds =
+        AddEdit(kPageBehavior, L"记忆轮数（0 = 不带历史）", kIdMemoryRounds, true, kIdMemoryRoundsSpin);
+    controls_.imageLimit =
+        AddEdit(kPageBehavior, L"配图上限（0 = 不限制）", kIdImageLimit, true, kIdImageLimitSpin);
+    controls_.sleepAfter =
+        AddEdit(kPageBehavior, L"超时睡觉（秒，0 = 不睡）", kIdSleepAfter, true, kIdSleepAfterSpin);
     controls_.whisperImage = AddCheck(kPageBehavior, L"碎碎念配图", kIdWhisperImage);
     controls_.chatImage = AddCheck(kPageBehavior, L"对话配图", kIdChatImage);
     controls_.confine = AddCheck(kPageBehavior, L"拖拽限制在当前屏幕", kIdConfine);
@@ -360,12 +351,12 @@ void SettingsWindow::CreateControls() {
     // ---- AI 模型与密钥 ----
     controls_.aiProvider = AddField(kPageAi, L"服务商", L"COMBOBOX",
                                     WS_TABSTOP | CBS_DROPDOWNLIST | WS_VSCROLL, kIdAiProvider, 260);
-    controls_.aiModel = AddField(kPageAi, L"模型", L"COMBOBOX",
-                                 WS_TABSTOP | CBS_DROPDOWNLIST | WS_VSCROLL, kIdAiModel, 260);
-    controls_.aiBaseUrl = AddField(kPageAi, L"接口地址", L"EDIT", WS_TABSTOP | ES_AUTOHSCROLL, kIdAiBaseUrl,
-                                   420);
-    controls_.aiKey = AddField(kPageAi, L"API Key", L"EDIT",
-                               WS_TABSTOP | ES_AUTOHSCROLL | ES_PASSWORD, kIdAiKey, 420);
+    controls_.aiModel =
+        AddField(kPageAi, L"模型", L"COMBOBOX", WS_TABSTOP | CBS_DROPDOWNLIST | WS_VSCROLL, kIdAiModel, 260);
+    controls_.aiBaseUrl =
+        AddField(kPageAi, L"接口地址", L"EDIT", WS_TABSTOP | ES_AUTOHSCROLL, kIdAiBaseUrl, 420);
+    controls_.aiKey =
+        AddField(kPageAi, L"API Key", L"EDIT", WS_TABSTOP | ES_AUTOHSCROLL | ES_PASSWORD, kIdAiKey, 420);
     controls_.aiHint = AddStatic(kPageAi, L"", kIdAiHint);
     AddButtonPair(kPageAi, L"保存并应用", kIdAiSave, L"测试生成", kIdAiTest);
     if (!rows_[kPageAi].empty()) {
@@ -388,18 +379,15 @@ void SettingsWindow::CreateControls() {
     AddButton(kPageStorage, L"恢复默认配置…", kIdReset);
 
     // ---- 底部：状态 + 保存/关闭 ----
-    controls_.status = ::CreateWindowExW(0, L"STATIC", L"", WS_CHILD | WS_VISIBLE | SS_LEFT | SS_NOPREFIX, 0,
-                                         0, 10, 10, hwnd_,
-                                         reinterpret_cast<HMENU>(static_cast<INT_PTR>(kIdStatus)), instance_,
-                                         nullptr);
-    controls_.save = ::CreateWindowExW(0, L"BUTTON", L"保存",
-                                       WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_DEFPUSHBUTTON, 0, 0, 10, 10,
-                                       hwnd_, reinterpret_cast<HMENU>(static_cast<INT_PTR>(kIdSave)),
-                                       instance_, nullptr);
-    controls_.close = ::CreateWindowExW(0, L"BUTTON", L"关闭",
-                                        WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON, 0, 0, 10, 10,
-                                        hwnd_, reinterpret_cast<HMENU>(static_cast<INT_PTR>(IDCANCEL)),
-                                        instance_, nullptr);
+    controls_.status = ::CreateWindowExW(
+        0, L"STATIC", L"", WS_CHILD | WS_VISIBLE | SS_LEFT | SS_NOPREFIX, 0, 0, 10, 10, hwnd_,
+        reinterpret_cast<HMENU>(static_cast<INT_PTR>(kIdStatus)), instance_, nullptr);
+    controls_.save = ::CreateWindowExW(
+        0, L"BUTTON", L"保存", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_DEFPUSHBUTTON, 0, 0, 10, 10, hwnd_,
+        reinterpret_cast<HMENU>(static_cast<INT_PTR>(kIdSave)), instance_, nullptr);
+    controls_.close = ::CreateWindowExW(
+        0, L"BUTTON", L"关闭", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON, 0, 0, 10, 10, hwnd_,
+        reinterpret_cast<HMENU>(static_cast<INT_PTR>(IDCANCEL)), instance_, nullptr);
 
     ShowPage(0);
 }
@@ -512,13 +500,13 @@ void SettingsWindow::LayoutPages() {
     const int tabH = std::max(120, static_cast<int>(client.bottom) - 2 * pad - footerH - pad);
     ::MoveWindow(controls_.tab, pad, pad, tabW, tabH, TRUE);
 
-    const int statusWidth =
-        std::max(80, static_cast<int>(client.right) - 2 * pad - ScaleForDpi(120, dpi_) * 2 - metrics_.gap * 2);
-    ::MoveWindow(controls_.status, pad, client.bottom - pad - metrics_.buttonH, statusWidth,
-                 metrics_.buttonH, TRUE);
+    const int statusWidth = std::max(
+        80, static_cast<int>(client.right) - 2 * pad - ScaleForDpi(120, dpi_) * 2 - metrics_.gap * 2);
+    ::MoveWindow(controls_.status, pad, client.bottom - pad - metrics_.buttonH, statusWidth, metrics_.buttonH,
+                 TRUE);
     const int closeW = ScaleForDpi(120, dpi_);
-    ::MoveWindow(controls_.close, client.right - pad - closeW,
-                 client.bottom - pad - metrics_.buttonH, closeW, metrics_.buttonH, TRUE);
+    ::MoveWindow(controls_.close, client.right - pad - closeW, client.bottom - pad - metrics_.buttonH, closeW,
+                 metrics_.buttonH, TRUE);
     ::MoveWindow(controls_.save, client.right - pad - closeW * 2 - metrics_.gap,
                  client.bottom - pad - metrics_.buttonH, closeW, metrics_.buttonH, TRUE);
 
@@ -704,8 +692,8 @@ void SettingsWindow::ReloadPets(std::size_t selectIndex) {
         std::wstring label = WidenOrEmpty(pet.name.empty() ? pet.id : pet.name);
         label += L"  ·  ";
         label += WidenOrEmpty(pet.id);
-        const LRESULT index = ::SendMessageW(controls_.petList, LB_ADDSTRING, 0,
-                                             reinterpret_cast<LPARAM>(label.c_str()));
+        const LRESULT index =
+            ::SendMessageW(controls_.petList, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>(label.c_str()));
         if (index >= 0) {
             ::SendMessageW(controls_.petList, LB_SETITEMDATA, static_cast<WPARAM>(index),
                            static_cast<LPARAM>(i));
@@ -898,7 +886,8 @@ void SettingsWindow::PopulateModelCombo() {
     }
     const auto& models = modelsByProvider_[static_cast<std::size_t>(providerIndex)];
     for (std::size_t i = 0; i < models.size(); ++i) {
-        const std::wstring label = WidenOrEmpty(models[i].second.empty() ? models[i].first : models[i].second);
+        const std::wstring label =
+            WidenOrEmpty(models[i].second.empty() ? models[i].first : models[i].second);
         ComboAdd(controls_.aiModel, label, static_cast<intptr_t>(i));
     }
     intptr_t selected = 0;
@@ -1123,9 +1112,9 @@ void SettingsWindow::OnCommand(int id, int notification) {
             if (selectedPet_ >= document_.pets.size()) {
                 break;
             }
-            const std::wstring name = WidenOrEmpty(document_.pets[selectedPet_].name.empty()
-                                                        ? document_.pets[selectedPet_].id
-                                                        : document_.pets[selectedPet_].name);
+            const std::wstring name =
+                WidenOrEmpty(document_.pets[selectedPet_].name.empty() ? document_.pets[selectedPet_].id
+                                                                       : document_.pets[selectedPet_].name);
             const std::wstring message = L"删除宠物「" + name + L"」？保存后生效。";
             if (::MessageBoxW(hwnd_, message.c_str(), L"删除宠物", MB_YESNO | MB_ICONQUESTION) != IDYES) {
                 break;
@@ -1248,8 +1237,9 @@ void SettingsWindow::Save(bool force) {
     const std::string prefix = "NEED_CONFIRM: ";
     if (saveError.rfind(prefix, 0) == 0) {
         const std::string path = saveError.substr(prefix.size());
-        const std::wstring message = L"用户配置文件无法解析：\n" + WidenOrEmpty(path) +
-                                     L"\n\n继续保存会用白名单重建该文件（文件里剩余的内容会丢失）。是否重建？";
+        const std::wstring message =
+            L"用户配置文件无法解析：\n" + WidenOrEmpty(path) +
+            L"\n\n继续保存会用白名单重建该文件（文件里剩余的内容会丢失）。是否重建？";
         if (::MessageBoxW(hwnd_, message.c_str(), L"配置文件损坏", MB_YESNO | MB_ICONWARNING) == IDYES) {
             Save(true);
         } else {
@@ -1441,8 +1431,9 @@ LRESULT SettingsWindow::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam
             dpi_ = static_cast<int>(HIWORD(wparam));
             const RECT* suggested = reinterpret_cast<const RECT*>(lparam);
             if (suggested != nullptr) {
-                ::SetWindowPos(hwnd_, nullptr, suggested->left, suggested->top, suggested->right - suggested->left,
-                               suggested->bottom - suggested->top, SWP_NOZORDER | SWP_NOACTIVATE);
+                ::SetWindowPos(hwnd_, nullptr, suggested->left, suggested->top,
+                               suggested->right - suggested->left, suggested->bottom - suggested->top,
+                               SWP_NOZORDER | SWP_NOACTIVATE);
             }
             ApplyTheme();
             LayoutPages();
@@ -1476,4 +1467,3 @@ LRESULT SettingsWindow::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam
 }
 
 }  // namespace dsh::ui
-

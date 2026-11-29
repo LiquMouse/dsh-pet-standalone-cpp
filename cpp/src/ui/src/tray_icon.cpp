@@ -1,8 +1,7 @@
 #include "dsh/ui/tray_icon.h"
 
-#include <windowsx.h>
-
 #include <string>
+#include <windowsx.h>
 
 namespace dsh::ui {
 namespace {
@@ -137,7 +136,8 @@ void TrayIcon::DispatchCommand(UINT command) {
         return;
     }
     if (value >= static_cast<int>(TrayCommand::kAnimationBase)) {
-        const std::size_t index = static_cast<std::size_t>(value - static_cast<int>(TrayCommand::kAnimationBase));
+        const std::size_t index =
+            static_cast<std::size_t>(value - static_cast<int>(TrayCommand::kAnimationBase));
         if (index < state_.animations.size() && callbacks_.onAnimation) {
             callbacks_.onAnimation(state_.activePet, state_.animations[index]);
         }

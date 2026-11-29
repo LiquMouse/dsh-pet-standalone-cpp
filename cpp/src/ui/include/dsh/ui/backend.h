@@ -56,7 +56,7 @@ namespace dsh::ui {
 
 // 设置窗的全部数据来源。
 class SettingsBackend {
- public:
+public:
     virtual ~SettingsBackend() = default;
 
     // 见文件头「GetConfigJson」。
@@ -73,7 +73,9 @@ class SettingsBackend {
     virtual bool TestProvider(std::string* message) = 0;
 
     // ---- 可选：「AI 模型与密钥」页签。默认实现 = 宿主未提供该能力。 ----
-    virtual std::string GetAiSettingsJson() { return "{}"; }
+    virtual std::string GetAiSettingsJson() {
+        return "{}";
+    }
     virtual bool SaveAiSettingsJson(std::string_view /*json*/, std::string* error) {
         if (error != nullptr) {
             *error = "宿主未实现 AI 设置持久化";
@@ -91,7 +93,7 @@ class SettingsBackend {
 
 // 聊天窗的数据来源。
 class ChatBackend {
- public:
+public:
     virtual ~ChatBackend() = default;
 
     // 最近记忆窗口（GET /chat?pet=<petId>）。
@@ -105,7 +107,7 @@ class ChatBackend {
 
 // 托盘菜单的数据来源（动作子菜单来自该宠物 animations 池）。
 class TrayBackend {
- public:
+public:
     virtual ~TrayBackend() = default;
 
     // 见文件头「GetTrayStateJson」。

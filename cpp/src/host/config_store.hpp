@@ -23,65 +23,68 @@
 namespace dsh::host {
 
 struct PetFileEntry {
-  std::string prefix;  // 文件名前缀 = 条目 key = 素材根
-  std::filesystem::path path;
+    std::string prefix;  // 文件名前缀 = 条目 key = 素材根
+    std::filesystem::path path;
 };
 
 struct FoundPet {
-  std::string entry;
-  Json conf;
-  Json pet;
+    std::string entry;
+    Json conf;
+    Json pet;
 };
 
 class ConfigStore {
- public:
-  explicit ConfigStore(ConfigPaths paths, LogFn log = DefaultLogFn());
+public:
+    explicit ConfigStore(ConfigPaths paths, LogFn log = DefaultLogFn());
 
-  const ConfigPaths& paths() const { return paths_; }
+    const ConfigPaths& paths() const {
+        return paths_;
+    }
 
-  // 合并成品（{ main: {...}, test1: {...} }）。内置默认缺失/损坏 → 抛 std::runtime_error。
-  Json MergeAll() const;
+    // 合并成品（{ main: {...}, test1: {...} }）。内置默认缺失/损坏 → 抛 std::runtime_error。
+    Json MergeAll() const;
 
-  // 磁盘上的用户层原对象（JSONC 容忍解析；不存在/损坏 → nullopt）
-  std::optional<Json> ReadUserConfig() const;
+    // 磁盘上的用户层原对象（JSONC 容忍解析；不存在/损坏 → nullopt）
+    std::optional<Json> ReadUserConfig() const;
 
-  // 用户层存在但连 JSONC 都解析不了（真损坏）
-  bool UserConfigUnparsable() const;
+    // 用户层存在但连 JSONC 都解析不了（真损坏）
+    bool UserConfigUnparsable() const;
 
-  // 老用户一次性迁移 main-config.json → main-config.jsonc（重命名）
-  bool MigrateUserConfig() const;
+    // 老用户一次性迁移 main-config.json → main-config.jsonc（重命名）
+    bool MigrateUserConfig() const;
 
-  // pet/ 目录扫描（<名>-config.json / .jsonc，按文件名排序）
-  std::vector<PetFileEntry> ScanPetFiles() const;
-  std::optional<PetFileEntry> FindPetFile(const std::string& entry) const;
+    // pet/ 目录扫描（<名>-config.json / .jsonc，按文件名排序）
+    std::vector<PetFileEntry> ScanPetFiles() const;
+    std::optional<PetFileEntry> FindPetFile(const std::string& entry) const;
 
-  // 配置版本指纹：参与合并的全部配置文件 mtime 最大值（毫秒字符串，缺失为 "0"）
-  std::string ConfigVersion() const;
+    // 配置版本指纹：参与合并的全部配置文件 mtime 最大值（毫秒字符串，缺失为 "0"）
+    std::string ConfigVersion() const;
 
-  // POST /config：把内置默认原文整份写入用户层
-  bool SyncFromDefault() const;
+    // POST /config：把内置默认原文整份写入用户层
+    bool SyncFromDefault() const;
 
-  // 实际生效的用户层文件（.jsonc 优先，回落 .json）
-  std::optional<std::filesystem::path> EffectiveUserFile() const;
+    // 实际生效的用户层文件（.jsonc 优先，回落 .json）
+    std::optional<std::filesystem::path> EffectiveUserFile() const;
 
-  // PUT /config 与 POST /pet-display 的白名单重建（失败 → nullopt）
-  static std::optional<Json> SaveUserLayer(const Json& body, const std::optional<Json>& existing, LogFn log);
+    // PUT /config 与 POST /pet-display 的白名单重建（失败 → nullopt）
+    static std::optional<Json> SaveUserLayer(const Json& body, const std::optional<Json>& existing,
+                                             LogFn log);
 
-  // 在成品聚合里按实例 id 定位宠物及其所属条目
-  static std::optional<FoundPet> FindPetInstance(const Json& merged, const std::string& petId);
+    // 在成品聚合里按实例 id 定位宠物及其所属条目
+    static std::optional<FoundPet> FindPetInstance(const Json& merged, const std::string& petId);
 
-  // 拍平全部条目的 pets
-  static std::vector<Json> FlattenPetList(const Json& merged);
+    // 拍平全部条目的 pets
+    static std::vector<Json> FlattenPetList(const Json& merged);
 
-  // 对话记忆截尾：尾部 rounds 轮（1 轮 = 1 问 1 答）；rounds = 0 → 空列表
-  static std::vector<Json> SliceMemoryRounds(const std::vector<Json>& messages, int rounds);
+    // 对话记忆截尾：尾部 rounds 轮（1 轮 = 1 问 1 答）；rounds = 0 → 空列表
+    static std::vector<Json> SliceMemoryRounds(const std::vector<Json>& messages, int rounds);
 
-  // id 禁用字符（Windows 文件名保留符 + 控制字符）；thumb/pic 的素材根复用同一份规则
-  static bool IdForbidden(const std::string& id);
+    // id 禁用字符（Windows 文件名保留符 + 控制字符）；thumb/pic 的素材根复用同一份规则
+    static bool IdForbidden(const std::string& id);
 
- private:
-  ConfigPaths paths_;
-  LogFn log_;
+private:
+    ConfigPaths paths_;
+    LogFn log_;
 };
 
 }  // namespace dsh::host

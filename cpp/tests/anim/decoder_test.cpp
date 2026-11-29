@@ -1,6 +1,6 @@
 // AnimDecoder 单测：时间戳推进、循环回绕、Rewind、打开失败、Close 幂等、解码器计数。
 // 用例名一律 ASCII（catch_discover_tests 在 CP936 argv 下会把中文名变乱码）。
-#include <catch2/catch_test_macros.hpp>
+#include <windows.h>
 
 #include <cstdint>
 #include <filesystem>
@@ -8,9 +8,10 @@
 #include <string>
 #include <vector>
 
-#include <windows.h>
+#include <catch2/catch_test_macros.hpp>
 
 #include "dsh/pet/anim/anim_decoder.hpp"
+
 #include "webp_fixture.hpp"
 
 using dsh::pet::anim::AnimDecoder;
@@ -22,7 +23,8 @@ std::filesystem::path FromUtf8(const char* utf8) {
     const int wideLen = MultiByteToWideChar(CP_UTF8, 0, utf8, -1, nullptr, 0);
     std::wstring wide(static_cast<size_t>(wideLen), L'\0');
     MultiByteToWideChar(CP_UTF8, 0, utf8, -1, wide.data(), wideLen);
-    if (!wide.empty() && wide.back() == L'\0') wide.pop_back();
+    if (!wide.empty() && wide.back() == L'\0')
+        wide.pop_back();
     return std::filesystem::path(wide);
 }
 
@@ -213,10 +215,13 @@ TEST_CASE("ten clips can be switched without empty frames or leaks", "[anim][dec
     }
     std::vector<std::filesystem::path> clips;
     for (const auto& entry : std::filesystem::directory_iterator(dir)) {
-        if (!entry.is_regular_file()) continue;
-        if (entry.path().extension() != ".webp") continue;
+        if (!entry.is_regular_file())
+            continue;
+        if (entry.path().extension() != ".webp")
+            continue;
         clips.push_back(entry.path());
-        if (clips.size() == 10) break;
+        if (clips.size() == 10)
+            break;
     }
     if (clips.empty()) {
         SUCCEED("no bundled clips, skipping");
@@ -245,8 +250,7 @@ TEST_CASE("ten clips can be switched without empty frames or leaks", "[anim][dec
 
 TEST_CASE("anim decoder reads a real bundled clip", "[anim][decoder][asset]") {
 #ifdef DSH_ANIM_ASSET_DIR
-    const auto assetPath =
-        FromUtf8(DSH_ANIM_ASSET_DIR) / FromUtf8(u8"鲸娘-待机眨眼.webp");
+    const auto assetPath = FromUtf8(DSH_ANIM_ASSET_DIR) / FromUtf8(u8"鲸娘-待机眨眼.webp");
     if (!std::filesystem::exists(assetPath)) {
         SUCCEED("bundled asset not present, skipping");
         return;

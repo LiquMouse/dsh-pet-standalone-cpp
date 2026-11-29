@@ -1,4 +1,5 @@
 #include "dsh/ui/model.h"
+#include <windows.h>
 
 #include <algorithm>
 #include <cmath>
@@ -8,7 +9,6 @@
 #include <initializer_list>
 
 #include <nlohmann/json.hpp>
-#include <windows.h>
 
 namespace dsh::ui {
 namespace {
@@ -187,10 +187,9 @@ bool IsReservedWindowsName(const std::string& id) {
     for (const char ch : base) {
         upper.push_back(static_cast<char>((ch >= 'a' && ch <= 'z') ? ch - 32 : ch));
     }
-    static const char* const kReserved[] = {"CON",  "PRN",  "AUX",  "NUL",  "COM1", "COM2", "COM3",
-                                            "COM4", "COM5", "COM6", "COM7", "COM8", "COM9", "LPT1",
-                                            "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8",
-                                            "LPT9"};
+    static const char* const kReserved[] = {"CON",  "PRN",  "AUX",  "NUL",  "COM1", "COM2", "COM3", "COM4",
+                                            "COM5", "COM6", "COM7", "COM8", "COM9", "LPT1", "LPT2", "LPT3",
+                                            "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9"};
     for (const char* name : kReserved) {
         if (upper == name) {
             return true;
@@ -303,14 +302,10 @@ std::wstring CornerLabel(Corner corner) {
 
 const FontFamilyOption* FontFamilies(std::size_t* count) {
     static const FontFamilyOption kOptions[] = {
-        {"candy", L"软糖体（内置）"},
-        {"yahei", L"微软雅黑 / 苹方"},
-        {"youyuan", L"幼圆"},
-        {"kaiti", L"楷体"},
-        {"simsun", L"宋体"},
-        {"comic", L"漫画体"},
-        {"system", L"系统默认"},
-        {"unifont", L"统一字体（Unifont）"},
+        {"candy", L"软糖体（内置）"}, {"yahei", L"微软雅黑 / 苹方"},
+        {"youyuan", L"幼圆"},         {"kaiti", L"楷体"},
+        {"simsun", L"宋体"},          {"comic", L"漫画体"},
+        {"system", L"系统默认"},      {"unifont", L"统一字体（Unifont）"},
     };
     if (count != nullptr) {
         *count = sizeof(kOptions) / sizeof(kOptions[0]);
@@ -388,7 +383,8 @@ bool ParseSettingsJson(std::string_view json, SettingsDocument& out, std::string
     if (const Json* physics = Find(entry, "physics"); physics != nullptr && physics->is_object()) {
         document.physics.gravity = NumberOr(*physics, "gravity", document.physics.gravity);
         document.physics.restitution = NumberOr(*physics, "restitution", document.physics.restitution);
-        document.physics.groundFriction = NumberOr(*physics, "groundFriction", document.physics.groundFriction);
+        document.physics.groundFriction =
+            NumberOr(*physics, "groundFriction", document.physics.groundFriction);
         document.physics.ceilingBounce = BoolOr(*physics, "ceilingBounce", document.physics.ceilingBounce);
         document.physics.throwPower = NumberOr(*physics, "throwPower", document.physics.throwPower);
         document.physics.petCollision = BoolOr(*physics, "petCollision", document.physics.petCollision);
@@ -497,8 +493,8 @@ bool IsValidPetId(std::string_view id, std::string* reason) {
         if (cp < 0x20 || cp == 0x7F) {
             return fail("id 不能包含控制字符");
         }
-        if (cp == '<' || cp == '>' || cp == ':' || cp == '"' || cp == '/' || cp == '\\' ||
-            cp == '|' || cp == '?' || cp == '*') {
+        if (cp == '<' || cp == '>' || cp == ':' || cp == '"' || cp == '/' || cp == '\\' || cp == '|' ||
+            cp == '?' || cp == '*') {
             return fail("id 不能包含 < > : \" / \\ | ? * 这些文件名非法字符");
         }
         ++codepoints;
@@ -519,9 +515,8 @@ bool IsValidPetId(std::string_view id, std::string* reason) {
 std::string NextPetId(const std::vector<PetEntry>& pets) {
     for (int n = 2;; ++n) {
         const std::string candidate = "pet-" + std::to_string(n);
-        const bool taken = std::any_of(pets.begin(), pets.end(), [&candidate](const PetEntry& pet) {
-            return pet.id == candidate;
-        });
+        const bool taken = std::any_of(pets.begin(), pets.end(),
+                                       [&candidate](const PetEntry& pet) { return pet.id == candidate; });
         if (!taken) {
             return candidate;
         }
@@ -554,17 +549,17 @@ std::vector<ValidationIssue> ValidateSettings(const SettingsDocument& document) 
             for (std::size_t j = 0; j < i; ++j) {
                 if (document.pets[j].id == pet.id) {
                     issues.push_back(ValidationIssue{index, "pets[" + std::to_string(i) + "].id",
-                                                      "id 与前面的宠物重复：" + pet.id});
+                                                     "id 与前面的宠物重复：" + pet.id});
                     break;
                 }
             }
         }
         if (pet.size <= 0) {
             issues.push_back(ValidationIssue{index, "pets[" + std::to_string(i) + "].size",
-                                              "大小必须是大于 0 的数字（像素）"});
+                                             "大小必须是大于 0 的数字（像素）"});
         } else if (pet.size > 4000) {
             issues.push_back(ValidationIssue{index, "pets[" + std::to_string(i) + "].size",
-                                              "大小超过 4000 像素，无法显示"});
+                                             "大小超过 4000 像素，无法显示"});
         }
     }
 
@@ -666,8 +661,7 @@ std::string TruncateUtf8ByCodepoints(std::string_view text, int maxCodepoints) {
     return std::string(text);
 }
 
-std::vector<ChatMessage> TruncateChatHistory(const std::vector<ChatMessage>& messages,
-                                             int maxRows,
+std::vector<ChatMessage> TruncateChatHistory(const std::vector<ChatMessage>& messages, int maxRows,
                                              int maxCodepoints) {
     std::vector<ChatMessage> rows;
     if (maxRows <= 0) {
@@ -864,8 +858,8 @@ std::string NarrowOrEmpty(std::wstring_view wide) {
     if (wide.empty()) {
         return {};
     }
-    const int length = ::WideCharToMultiByte(CP_UTF8, 0, wide.data(), static_cast<int>(wide.size()),
-                                             nullptr, 0, nullptr, nullptr);
+    const int length = ::WideCharToMultiByte(CP_UTF8, 0, wide.data(), static_cast<int>(wide.size()), nullptr,
+                                             0, nullptr, nullptr);
     if (length <= 0) {
         return {};
     }

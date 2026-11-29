@@ -1,9 +1,9 @@
 // 动画选择与播放状态机单测（权重、fixedEnabled、事件档位、终态回落、确定性种子）。
 // 用例名一律 ASCII。
-#include <catch2/catch_test_macros.hpp>
-
 #include <string>
 #include <vector>
+
+#include <catch2/catch_test_macros.hpp>
 
 #include "dsh/pet/anim/anim_playlist.hpp"
 
@@ -22,20 +22,20 @@ AnimationLibrary MakeLibrary() {
         {"companion", 60, false, {"cat_a", "cat_b"}},
         {"play", 20, true, {"cat_play"}},
     };
-    lib.events.balance = {{{"bal0"}}, {{"bal1"}}, {{"bal2"}},
-                          {{"bal3"}}, {{"bal4"}}, {{"bal5"}}};
+    lib.events.balance = {{{"bal0"}}, {{"bal1"}}, {{"bal2"}}, {{"bal3"}}, {{"bal4"}}, {{"bal5"}}};
     lib.events.whisper = {{{"whisper_a", "whisper_b"}}};
     lib.events.sleep = {{{"sleep_a"}}};
     lib.events.wake = {{{"wake_a"}}};
     lib.events.workStatus = {{{"ws0"}}, {{"ws1a", "ws1b"}}, {{"ws2"}}, {{"ws3"}},
-                             {{"ws4"}}, {{"ws5"}}, {{"ws6"}}, {{"ws7"}}};
+                             {{"ws4"}}, {{"ws5"}},          {{"ws6"}}, {{"ws7"}}};
     lib.weights = {10, 5, 5};  // 10+5+5+60+20 = 100
     return lib;
 }
 
 bool InPool(const std::string& name, const std::vector<std::string>& pool) {
     for (const auto& item : pool) {
-        if (item == name) return true;
+        if (item == name)
+            return true;
     }
     return false;
 }
@@ -61,7 +61,8 @@ TEST_CASE("roll kind boundaries match the legacy picker", "[anim][picker]") {
     for (int i = 0; i < 1000; ++i) {
         const double roll = static_cast<double>(i) / 1000.0;
         const auto kind = RollKindFor(roll, weights, true);
-        if (kind == RollKind::Turn || kind == RollKind::Move) sawTurnOrMove = true;
+        if (kind == RollKind::Turn || kind == RollKind::Move)
+            sawTurnOrMove = true;
     }
     CHECK_FALSE(sawTurnOrMove);
 }
@@ -74,8 +75,10 @@ TEST_CASE("pick avoids the current animation when possible", "[anim][picker]") {
     for (int i = 0; i < 200; ++i) {
         const std::string picked = PickOne(pool, "a", rng);
         CHECK(picked != "a");
-        if (picked == "a") sawA = true;
-        else sawOther = true;
+        if (picked == "a")
+            sawA = true;
+        else
+            sawOther = true;
     }
     CHECK_FALSE(sawA);
     CHECK(sawOther);
@@ -96,7 +99,8 @@ TEST_CASE("weighted category honours noMirror", "[anim][picker]") {
     for (int i = 0; i < 300; ++i) {
         const AnimationCategory* category = PickWeightedCategory(categories, Facing::Left, rng);
         REQUIRE(category != nullptr);
-        if (category->id == "play") sawPlay = true;
+        if (category->id == "play")
+            sawPlay = true;
     }
     CHECK(sawPlay);  // 朝左时 play 可抽
 
@@ -211,7 +215,8 @@ TEST_CASE("random chain is deterministic for a fixed seed", "[anim][playlist]") 
     bool anyDifference = false;
     Playlist reference(MakeLibrary(), 1234);
     for (int i = 0; i < 50; ++i) {
-        if (different.RollNext() != reference.RollNext()) anyDifference = true;
+        if (different.RollNext() != reference.RollNext())
+            anyDifference = true;
     }
     CHECK(anyDifference);
 }
@@ -223,8 +228,7 @@ TEST_CASE("random chain only returns names from configured pools", "[anim][playl
         const std::string next = playlist.RollNext();
         const bool known = InPool(next, lib.idle) || InPool(next, lib.turn) ||
                            (!lib.moves.empty() && next == lib.moves.front().name) ||
-                           InPool(next, lib.categories[0].actions) ||
-                           InPool(next, lib.categories[1].actions);
+                           InPool(next, lib.categories[0].actions) || InPool(next, lib.categories[1].actions);
         CHECK(known);
     }
 }

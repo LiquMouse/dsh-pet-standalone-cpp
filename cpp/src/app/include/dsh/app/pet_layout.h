@@ -27,16 +27,16 @@ inline constexpr double kFeetY = 330.0;
 /// 输出矩形的取整策略：位置四舍五入到最近像素，尺寸向上取整（宁可多一个透明像素，
 /// 也不要因为取整把宠物右/下边缘裁掉）。
 struct StageMetrics {
-  double size = 0;
-  double height = 0;
-  double bottomPad = 0;
-  double winH = 0;
-  double marginL = 0;
-  double marginT = 0;
-  double marginR = 0;
-  double marginB = 0;
-  double windowW = 0;
-  double windowH = 0;
+    double size = 0;
+    double height = 0;
+    double bottomPad = 0;
+    double winH = 0;
+    double marginL = 0;
+    double marginT = 0;
+    double marginR = 0;
+    double marginB = 0;
+    double windowW = 0;
+    double windowH = 0;
 };
 
 /// configSize：配置里的 size（旧版 CSS 像素）；bubbleTopDips：该宠物字号算出的气泡最小上边距
@@ -50,16 +50,16 @@ std::optional<Corner> ParseCorner(std::string_view corner);
 const char* CornerName(Corner corner);
 
 struct PlacementInput {
-  StageMetrics stage;
-  Corner corner = Corner::kTopRight;
-  double marginX = 0;  // 配置像素（DIP）
-  double marginY = 0;
-  double dpiScale = 1.0;  // 目标显示器缩放（96 DPI = 1.0）
+    StageMetrics stage;
+    Corner corner = Corner::kTopRight;
+    double marginX = 0;  // 配置像素（DIP）
+    double marginY = 0;
+    double dpiScale = 1.0;  // 目标显示器缩放（96 DPI = 1.0）
 };
 
 struct PlacementResult {
-  platform::Rect window;  // 物理像素
-  platform::Rect pet;     // 物理像素（窗口内宠物盒的屏幕坐标）
+    platform::Rect window;  // 物理像素
+    platform::Rect pet;     // 物理像素（窗口内宠物盒的屏幕坐标）
 };
 
 /// 把一只宠物放到目标显示器工作区的指定角落，并夹回工作区（尺寸超出时取工作区尺寸）。

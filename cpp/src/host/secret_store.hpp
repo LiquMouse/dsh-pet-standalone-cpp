@@ -19,32 +19,34 @@ namespace dsh::host {
 inline constexpr const char* kEncPrefix = "enc:v1:";
 
 class SecretStore {
- public:
-  explicit SecretStore(std::filesystem::path dataDir, LogFn log = DefaultLogFn());
+public:
+    explicit SecretStore(std::filesystem::path dataDir, LogFn log = DefaultLogFn());
 
-  // 当前环境是否真的加密落盘（DPAPI 可用性）
-  static bool EncryptionAvailable();
+    // 当前环境是否真的加密落盘（DPAPI 可用性）
+    static bool EncryptionAvailable();
 
-  // 明文 → 落盘文本（加密不可用 / 加密失败时原样返回，不让保存失败）
-  static std::string Seal(const std::string& plain);
+    // 明文 → 落盘文本（加密不可用 / 加密失败时原样返回，不让保存失败）
+    static std::string Seal(const std::string& plain);
 
-  // 落盘文本 → 明文（旧明文原样返回；解不开 → 空串，视为未配置）
-  static std::string Open(const std::string& stored);
+    // 落盘文本 → 明文（旧明文原样返回；解不开 → 空串，视为未配置）
+    static std::string Open(const std::string& stored);
 
-  // secrets.json：{ <密钥名>: <明文> }（读到的值已拆封；解不开的条目按未配置处理）
-  Json ReadSecrets();
-  // 写回（逐个 Seal；文件损坏时先备份，不静默丢）
-  bool WriteSecrets(const Json& secrets);
+    // secrets.json：{ <密钥名>: <明文> }（读到的值已拆封；解不开的条目按未配置处理）
+    Json ReadSecrets();
+    // 写回（逐个 Seal；文件损坏时先备份，不静默丢）
+    bool WriteSecrets(const Json& secrets);
 
-  // 取一个密钥（不存在 / 解不开 → 空串）
-  std::string Get(const std::string& name);
+    // 取一个密钥（不存在 / 解不开 → 空串）
+    std::string Get(const std::string& name);
 
-  const std::filesystem::path& file() const { return file_; }
+    const std::filesystem::path& file() const {
+        return file_;
+    }
 
- private:
-  std::filesystem::path dataDir_;
-  std::filesystem::path file_;
-  LogFn log_;
+private:
+    std::filesystem::path dataDir_;
+    std::filesystem::path file_;
+    LogFn log_;
 };
 
 }  // namespace dsh::host

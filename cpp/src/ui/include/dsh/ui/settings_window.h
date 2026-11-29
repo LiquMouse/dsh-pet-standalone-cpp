@@ -18,7 +18,7 @@
 namespace dsh::ui {
 
 class SettingsWindow {
- public:
+public:
     explicit SettingsWindow(SettingsBackend* backend);
     ~SettingsWindow();
 
@@ -31,10 +31,20 @@ class SettingsWindow {
     void Close();
     void SelectTab(int tab);
     int TabCount() const;
-    HWND hwnd() const { return hwnd_; }
+    HWND hwnd() const {
+        return hwnd_;
+    }
 
- private:
-    enum Page { kPagePets = 0, kPageAppearance, kPagePhysics, kPageBehavior, kPageAi, kPageStorage, kPageCount };
+private:
+    enum Page {
+        kPagePets = 0,
+        kPageAppearance,
+        kPagePhysics,
+        kPageBehavior,
+        kPageAi,
+        kPageStorage,
+        kPageCount
+    };
 
     enum Command : int {
         kIdTab = 100,
@@ -100,9 +110,9 @@ class SettingsWindow {
         HWND label = nullptr;
         HWND control = nullptr;
         HWND second = nullptr;
-        int controlWidth = 0;  // 0 = 填满剩余宽度（逻辑像素，按 dpi 缩放）
-        int fixedHeight = 0;   // 0 = 用 metrics_.controlH
-        bool checkRow = false; // 勾选框：宽度按文字量收缩，避免整条白底
+        int controlWidth = 0;   // 0 = 填满剩余宽度（逻辑像素，按 dpi 缩放）
+        int fixedHeight = 0;    // 0 = 用 metrics_.controlH
+        bool checkRow = false;  // 勾选框：宽度按文字量收缩，避免整条白底
     };
 
     struct Handles {
@@ -165,7 +175,8 @@ class SettingsWindow {
     LRESULT HandleMessage(UINT message, WPARAM wparam, LPARAM lparam);
 
     void CreateControls();
-    HWND AddField(int page, const wchar_t* label, const wchar_t* cls, DWORD style, int id, int controlWidth = 0);
+    HWND AddField(int page, const wchar_t* label, const wchar_t* cls, DWORD style, int id,
+                  int controlWidth = 0);
     HWND AddStatic(int page, const wchar_t* text, int id = 0);
     HWND AddCheck(int page, const wchar_t* text, int id);
     HWND AddButton(int page, const wchar_t* text, int id);
@@ -224,7 +235,7 @@ class SettingsWindow {
     HBRUSH windowBrush_ = nullptr;
     HBRUSH editBrush_ = nullptr;
 
-    int statusKind_ = 0; // 0 = 普通，1 = 成功，2 = 失败
+    int statusKind_ = 0;  // 0 = 普通，1 = 成功，2 = 失败
     std::string aiProvider_;
     std::string aiModel_;
     std::string aiBaseUrl_;

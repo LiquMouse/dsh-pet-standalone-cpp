@@ -17,23 +17,23 @@
 namespace dsh::host {
 
 struct HostStartOptions {
-  int preferredPort = 7340;
-  // 数据根（DSH_HOME 等价）。桌宠数据落在 <dataRoot>/dsh-pet-ng/；
-  // 若 dataRoot 本身已以 dsh-pet-ng 结尾则直接使用；为空时回落 $DSH_HOME → <用户主目录>/.dsh。
-  std::filesystem::path dataRoot;
-  // /health 的 version 字段（由应用传入自己的版本串）
-  std::string version;
-  // 可选日志回调；不传时保持默认的 stderr 输出。level 与 host::LogLevel 同值：
-  // 0 = debug，1 = info，2 = warn，3 = error。app 会把它接到 spdlog 文件。
-  std::function<void(int level, std::string_view message)> log;
-  // /shutdown 的响应发出之后调用（HttpHost 侧已异步延迟，允许本回调跨线程）。
-  // app 把它接到 PostQuitMessage / PostThreadMessage(WM_QUIT)，让消息循环退出并跑完 ShutdownHooks；
-  // 停监听与清 TTL 定时器仍由 StopHost 完成。
-  std::function<void()> request_exit;
+    int preferredPort = 7340;
+    // 数据根（DSH_HOME 等价）。桌宠数据落在 <dataRoot>/dsh-pet-ng/；
+    // 若 dataRoot 本身已以 dsh-pet-ng 结尾则直接使用；为空时回落 $DSH_HOME → <用户主目录>/.dsh。
+    std::filesystem::path dataRoot;
+    // /health 的 version 字段（由应用传入自己的版本串）
+    std::string version;
+    // 可选日志回调；不传时保持默认的 stderr 输出。level 与 host::LogLevel 同值：
+    // 0 = debug，1 = info，2 = warn，3 = error。app 会把它接到 spdlog 文件。
+    std::function<void(int level, std::string_view message)> log;
+    // /shutdown 的响应发出之后调用（HttpHost 侧已异步延迟，允许本回调跨线程）。
+    // app 把它接到 PostQuitMessage / PostThreadMessage(WM_QUIT)，让消息循环退出并跑完 ShutdownHooks；
+    // 停监听与清 TTL 定时器仍由 StopHost 完成。
+    std::function<void()> request_exit;
 };
 
 struct HostHandle {
-  int port = 0;
+    int port = 0;
 };
 
 // 成功返回 handle；失败返回错误信息（端口全占用 / 内置默认配置缺失等）
@@ -44,10 +44,10 @@ void StopHost();
 
 // ---- 进程内访问器（不走 HTTP；宿主未启动时返回空串 / false）----
 // 返回体与对应 HTTP 响应逐字一致（含状态码对应的错误体），调用方自己按 JSON 解析。
-std::string GetConfigJson();      // GET  /dsh-pet-ng-7340/config
-std::string GetConfigMetaJson();  // GET  /dsh-pet-ng-7340/config/meta
-std::string GetModelsJson();      // GET  /dsh-pet-ng-7340/models
-std::string GetStateJson();       // GET  /dsh-pet-ng-7340/state
+std::string GetConfigJson();                          // GET  /dsh-pet-ng-7340/config
+std::string GetConfigMetaJson();                      // GET  /dsh-pet-ng-7340/config/meta
+std::string GetModelsJson();                          // GET  /dsh-pet-ng-7340/models
+std::string GetStateJson();                           // GET  /dsh-pet-ng-7340/state
 std::string GetMemoryJson(const std::string& petId);  // GET /dsh-pet-ng-7340/chat?pet=<id>
 
 // PUT /dsh-pet-ng-7340/config（force = 带 ?force=1）。成功 true；失败时 *error 是 HTTP 响应体

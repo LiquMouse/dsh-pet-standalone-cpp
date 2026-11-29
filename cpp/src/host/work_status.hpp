@@ -46,90 +46,90 @@ bool IsTerminalState(WorkState state);
 std::string FallbackSessionName(const std::string& sessionId);
 
 struct SessionWorkEntry {
-  std::string sessionId;
-  WorkState state = WorkState::kThinking;
-  std::int64_t seq = 0;
-  std::optional<std::string> task;
-  std::optional<std::string> sessionName;
-  std::optional<std::string> kind;
-  std::int64_t updatedAt = 0;
+    std::string sessionId;
+    WorkState state = WorkState::kThinking;
+    std::int64_t seq = 0;
+    std::optional<std::string> task;
+    std::optional<std::string> sessionName;
+    std::optional<std::string> kind;
+    std::int64_t updatedAt = 0;
 };
 
 struct WorkStatusSnapshot {
-  std::optional<WorkState> state;
-  std::optional<std::string> task;
-  std::int64_t ts = 0;
-  std::optional<std::string> sessionId;
-  std::optional<std::string> sessionName;
-  std::optional<std::string> kind;
+    std::optional<WorkState> state;
+    std::optional<std::string> task;
+    std::int64_t ts = 0;
+    std::optional<std::string> sessionId;
+    std::optional<std::string> sessionName;
+    std::optional<std::string> kind;
 };
 
 // 快照 → /state 的 sections.workStatus.data（键顺序与旧实现一致）
 Json SnapshotToJson(const WorkStatusSnapshot& snapshot);
 
 class WorkStatusStore {
- public:
-  WorkStatusStore();
+public:
+    WorkStatusStore();
 
-  bool Has(const std::string& sessionId) const;
-  std::optional<WorkState> StateOf(const std::string& sessionId) const;
+    bool Has(const std::string& sessionId) const;
+    std::optional<WorkState> StateOf(const std::string& sessionId) const;
 
-  // 写会话状态（保留已有 task/sessionName/kind，除非显式传入；sessionName 传 nullopt = 保持原值）
-  bool SetState(const std::string& sessionId, WorkState state, std::int64_t seq = 0,
-                std::optional<std::string> sessionName = std::nullopt,
-                std::optional<std::string> kind = std::nullopt);
+    // 写会话状态（保留已有 task/sessionName/kind，除非显式传入；sessionName 传 nullopt = 保持原值）
+    bool SetState(const std::string& sessionId, WorkState state, std::int64_t seq = 0,
+                  std::optional<std::string> sessionName = std::nullopt,
+                  std::optional<std::string> kind = std::nullopt);
 
-  // 更新会话显示名；会话不存在 → 忽略
-  bool SetSessionName(const std::string& sessionId, std::optional<std::string> sessionName);
+    // 更新会话显示名；会话不存在 → 忽略
+    bool SetSessionName(const std::string& sessionId, std::optional<std::string> sessionName);
 
-  // 写终态（success / error）：先扫掉别处遗留的终态，再写自己
-  bool SetTerminal(const std::string& sessionId, WorkState terminalState, std::int64_t seq = 0,
-                   std::optional<std::string> sessionName = std::nullopt,
-                   std::optional<std::string> kind = std::nullopt);
+    // 写终态（success / error）：先扫掉别处遗留的终态，再写自己
+    bool SetTerminal(const std::string& sessionId, WorkState terminalState, std::int64_t seq = 0,
+                     std::optional<std::string> sessionName = std::nullopt,
+                     std::optional<std::string> kind = std::nullopt);
 
-  // 写该会话的任务详情（nullopt = 清空）；会话无活动条目 → 不动
-  bool SetTask(const std::string& sessionId, std::optional<std::string> task);
+    // 写该会话的任务详情（nullopt = 清空）；会话无活动条目 → 不动
+    bool SetTask(const std::string& sessionId, std::optional<std::string> task);
 
-  // 清掉所有终态条目（可排除一个会话）
-  bool ClearTerminal(const std::optional<std::string>& exceptId = std::nullopt);
+    // 清掉所有终态条目（可排除一个会话）
+    bool ClearTerminal(const std::optional<std::string>& exceptId = std::nullopt);
 
-  // 清掉某会话 / 全部会话
-  bool Clear(const std::string& sessionId);
-  bool ClearAll();
+    // 清掉某会话 / 全部会话
+    bool Clear(const std::string& sessionId);
+    bool ClearAll();
 
-  // 展示快照（副本）
-  WorkStatusSnapshot Snapshot() const;
+    // 展示快照（副本）
+    WorkStatusSnapshot Snapshot() const;
 
-  // 当前展示条目（测试用）
-  std::optional<SessionWorkEntry> Displayed() const;
+    // 当前展示条目（测试用）
+    std::optional<SessionWorkEntry> Displayed() const;
 
-  // 全部会话条目的副本（按插入顺序；终态清理扫描用）
-  std::vector<SessionWorkEntry> Sessions() const;
+    // 全部会话条目的副本（按插入顺序；终态清理扫描用）
+    std::vector<SessionWorkEntry> Sessions() const;
 
- private:
-  void Refresh();
+private:
+    void Refresh();
 
-  mutable std::mutex mutex_;
-  std::map<std::string, SessionWorkEntry> sessions_;
-  std::vector<std::string> order_;
+    mutable std::mutex mutex_;
+    std::map<std::string, SessionWorkEntry> sessions_;
+    std::vector<std::string> order_;
 
-  WorkStatusSnapshot snap_;
+    WorkStatusSnapshot snap_;
 };
 
 // ---------- 外部状态灯（POST /work-status）----------
 
 struct ExternalWorkStatusInput {
-  std::optional<std::string> sessionId;    // nullopt = 兼容旧客户端，落 kExternalStatusSession
-  std::optional<std::string> sessionName;  // nullopt = 已有条目保持原名；新建条目用 id 前 8 码兜底
-  std::optional<WorkState> state;          // nullopt = 清空指定会话
-  std::optional<std::string> text;         // nullopt = 用配置里的档位文案
-  int ttlSec = kExternalDefaultTtlSec;
+    std::optional<std::string> sessionId;    // nullopt = 兼容旧客户端，落 kExternalStatusSession
+    std::optional<std::string> sessionName;  // nullopt = 已有条目保持原名；新建条目用 id 前 8 码兜底
+    std::optional<WorkState> state;          // nullopt = 清空指定会话
+    std::optional<std::string> text;         // nullopt = 用配置里的档位文案
+    int ttlSec = kExternalDefaultTtlSec;
 };
 
 struct ExternalWorkStatusParse {
-  bool ok = false;
-  std::string message;
-  ExternalWorkStatusInput value;
+    bool ok = false;
+    std::string message;
+    ExternalWorkStatusInput value;
 };
 
 // 校验 POST /work-status 的请求体（逐字段对齐旧实现，失败信息原样回给调用方）

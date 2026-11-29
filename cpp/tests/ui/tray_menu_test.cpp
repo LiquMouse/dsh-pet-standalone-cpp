@@ -1,10 +1,9 @@
 // 托盘菜单：动作子菜单来自 animations 池并去重。
-#include <dsh/ui/model.h>
-
-#include <catch2/catch_test_macros.hpp>
-
 #include <string>
 #include <vector>
+
+#include <catch2/catch_test_macros.hpp>
+#include <dsh/ui/model.h>
 
 using dsh::ui::BuildTrayMenu;
 using dsh::ui::CollectAnimationNamesFromJson;
@@ -38,9 +37,8 @@ const char* const kTrayState = R"JSON({
 
 TEST_CASE("animation names dedupe in first seen order", "[tray]") {
     const std::vector<std::string> names = CollectAnimationNamesFromJson(kAnimations);
-    const std::vector<std::string> expected = {"A-idle", "B-turn", "C-drag", "D-click", "E-move",
-                                               "F-cat",  "G-balance", "H-slot", "I-work", "J-multi",
-                                               "K-multi"};
+    const std::vector<std::string> expected = {"A-idle",    "B-turn", "C-drag", "D-click", "E-move", "F-cat",
+                                               "G-balance", "H-slot", "I-work", "J-multi", "K-multi"};
     REQUIRE(names == expected);
 
     REQUIRE(CollectAnimationNamesFromJson("{}").empty());
@@ -59,10 +57,10 @@ TEST_CASE("tray menu lists settings chat actions reload quit", "[tray]") {
     REQUIRE(menu[2].command == TrayCommand::kNone);
     REQUIRE(menu[2].children.size() == 2);
     REQUIRE(menu[2].children[0].animationName == "A-idle");
-    REQUIRE(menu[2].children[0].command == static_cast<TrayCommand>(
-                                        static_cast<int>(TrayCommand::kAnimationBase) + 0));
-    REQUIRE(menu[2].children[1].command == static_cast<TrayCommand>(
-                                        static_cast<int>(TrayCommand::kAnimationBase) + 1));
+    REQUIRE(menu[2].children[0].command ==
+            static_cast<TrayCommand>(static_cast<int>(TrayCommand::kAnimationBase) + 0));
+    REQUIRE(menu[2].children[1].command ==
+            static_cast<TrayCommand>(static_cast<int>(TrayCommand::kAnimationBase) + 1));
     REQUIRE(menu[3].command == TrayCommand::kReload);
     REQUIRE(menu[4].command == TrayCommand::kQuit);
 
